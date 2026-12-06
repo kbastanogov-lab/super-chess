@@ -95,6 +95,9 @@ body{margin:0;min-height:100vh;background:#262421;color:#ddd;font-family:system-
 @keyframes moonIn{from{opacity:0}to{opacity:.93}}
 #moon.out{animation:moonOut .7s forwards}@keyframes moonOut{from{opacity:.93}to{opacity:0}}
 #game.tsuku #board{position:relative;z-index:31}
+.power.ronaldo{background:linear-gradient(#fff,#d9d9d9);color:#b30000}
+.fz.stun{background:#b38600;box-shadow:0 0 8px #ffd54a}
+.b-siu{font-size:min(15vw,120px);color:#fff;font-style:italic;letter-spacing:3px;text-shadow:0 0 20px #ffd54a,0 0 50px #ff2020,5px 5px 0 #b30000}
 #game.tsuku .sq{--light:#e0b4b4;--dark:#5a0a0a}
 #game.tsuku .sq img{filter:grayscale(1) contrast(1.4)}
 #game.tsuku .sq.zt img{filter:drop-shadow(0 0 7px #ff0000)}
@@ -164,7 +167,10 @@ const BEST_LOSS=15;                      // «почти лучший» ход
 const WINNING=400;
 const ZA_USES=1;                         // сколько раз за партию можно остановить время
 const GOJO_RANGE=2;                      // 2 клетки от короля = квадрат 5×5
-const GOJO_TURNS=2;                      // сколько своих ходов замороженные фигуры пропускают
+const GOJO_TURNS=3;
+const ITACHI_MOVES=2;                    // Цукуёми: сколько ходов вражескими фигурами подряд
+const RONALDO_BOUNCES=2;                 // Роналду: сколько фигур оглушает рикошет
+const RONALDO_RANGE=3;                   // рикошет долетает до фигур в пределах 3 клеток                      // сколько своих ходов замороженные фигуры пропускают
 const ZA_RANGE=3;                        // ножи долетают до фигур в пределах 3 клеток от короля
 const MUDA_DELAY=3500;                   // сколько мс звучит MUDA до того, как полетят ножи
 const ZA_MOVES=3;                        // сколько ходов королём подряд, пока время стоит                       // позиция уже полностью выиграна (+4) — бриллианта не будет
@@ -270,8 +276,9 @@ function fen(){
 // ================== СПОСОБНОСТИ ==================
 const ABILITIES={
   zawarudo:{icon:'⏱',name:'ZA WARUDO — Дио Брандо',desc:`Останови время: король ходит до ${3} раз подряд и ест что угодно, или мечет ножи в фигуру в пределах 3 клеток. Один раз за партию.`},
-  gojo:{icon:'∞',name:'Расширение территории — Годжо Сатору',desc:'Безграничная Пустота: все вражеские фигуры в квадрате 5×5 вокруг твоего короля замирают на 2 хода. Тратит ход. Один раз за партию.'},
-  itachi:{icon:'👁',name:'Цукуёми — Итачи Учиха',desc:'Шаринган: король смотрит по прямым и диагоналям — первую вражескую фигуру, которую он видит (не короля), бери под контроль и сделай ею ход за соперника, например съешь ею его же фигуру. Тратит ход. Один раз за партию.'},
+  gojo:{icon:'∞',name:'Расширение территории — Годжо Сатору',desc:'Безграничная Пустота: все вражеские фигуры в квадрате 5×5 вокруг твоего короля замирают на 3 хода. Тратит ход. Один раз за партию.'},
+  itachi:{icon:'👁',name:'Цукуёми — Итачи Учиха',desc:'Шаринган: король смотрит по прямым и диагоналям — первую вражескую фигуру, которую он видит (не короля), бери под контроль и сделай ею ход за соперника, например съешь ею его же фигуру. Так можно сделать 2 хода подряд (двумя фигурами или одной). Тратит ход. Один раз за партию.'},
+  ronaldo:{icon:'⚽',name:'Пушка — Криштиану Роналду',desc:'Король бьёт пушечным ударом: первая вражеская фигура, которую он видит по прямым и диагоналям (не король), погибает, даже защищённая. Мяч рикошетит в 2 ближайшие вражеские фигуры и оглушает их на 1 ход. Тратит ход. Один раз за партию.'},
   none:{icon:'♟',name:'Без способности',desc:'Обычные шахматы.'}
 };
 let chosen={w:'zawarudo',b:'zawarudo',opp:'ai',human:'w',level:'mid'};
@@ -381,7 +388,8 @@ function newGame(){
      caps:{w:[],b:[]},flip:S?S.flip:false,ply:0,evals:[],mv:[],badges:{},gid:++gid,drag:null,
      ab:{...chosen},za:{w:chosen.w==='zawarudo'?ZA_USES:0,b:chosen.b==='zawarudo'?ZA_USES:0},mode:null,zaT:[],zaLeft:0,busy:false,
      gj:{w:chosen.w==='gojo'?1:0,b:chosen.b==='gojo'?1:0},domain:false,
-     ts:{w:chosen.w==='itachi'?1:0,b:chosen.b==='itachi'?1:0},tsPiece:-1,
+     ts:{w:chosen.w==='itachi'?1:0,b:chosen.b==='itachi'?1:0},tsPiece:-1,tsLeft:0,tsTo:-1,
+     rn:{w:chosen.w==='ronaldo'?1:0,b:chosen.b==='ronaldo'?1:0},
      ai:chosen.opp==='ai'?opp(chosen.human):null,aiBusy:false,aiPly:-1,
      net:chosen.opp==='online'&&!!NET.conn,me:chosen.opp==='online'?NET.color:null};
   if(S.net)S.flip=S.me==='b';
@@ -506,6 +514,7 @@ boardEl.addEventListener('pointerdown',e=>{
   if(S.over||S.busy||e.button>0||S.turn===S.ai||(S.net&&S.turn!==S.me))return;
   const i=sqFromPoint(e.clientX,e.clientY);if(i<0)return;
   ac();
+  if(S.mode==='ronaldo'){if(S.zaT.includes(i))net('ronaldoShot',i);else toggleRonaldo();return}
   if(S.mode==='tsuku'){
     if(S.tsPiece>=0&&S.moves.some(m=>m.to===i)){net('tsukuMove',i,S.tsPiece);return}
     if(S.zaT.includes(i)){S.tsPiece=i;S.sel=i;S.moves=tsukuMoves(i);info('Куда пойдёт фигура под Цукуёми?')}
@@ -717,7 +726,7 @@ function activateDomain(){
   setTimeout(()=>{
     if(S.gid!==g)return;
     banner('Безграничная Пустота','b-void b-void2',2200);chime();
-    for(const i of victims){S.b[i].frozen=GOJO_TURNS;const[x,y]=center(i);burst(x,y,40,['#ffffff','#7fb8ff','#a98bff'],{speed:5,size:4,gravity:0})}
+    for(const i of victims){S.b[i].frozen=GOJO_TURNS;S.b[i].stun=false;const[x,y]=center(i);burst(x,y,40,['#ffffff','#7fb8ff','#a98bff'],{speed:5,size:4,gravity:0})}
     render();
   },wait*.5);
   setTimeout(()=>{
@@ -764,7 +773,7 @@ function itachiTargets(){
 }
 function itachiBtn(c,my){
   const n=S.ts[c],active=my&&S.mode==='tsuku';
-  const label=active?'✖ Отмена':`👁 ЦУКУЁМИ ×${n}`;
+  const label=active?(S.tsLeft<ITACHI_MOVES?'▶ Хватит':'✖ Отмена'):`👁 ЦУКУЁМИ ×${n}`;
   return `<button class="power itachi ${my?'':'idle'} ${active?'on':''}" ${!my||S.busy||(S.mode&&!active)||(!active&&n<=0)?'disabled':''} onclick="net('toggleTsuku')" title="Возьми под контроль вражескую фигуру и сделай ею ход за соперника. Тратит ход.">${label}</button>`;
 }
 function sharingan(ms=2400){
@@ -781,6 +790,7 @@ function sharingan(ms=2400){
 function toggleTsuku(){
   if(S.over||S.busy)return;
   const me=S.turn,moon=document.querySelector('#moon');
+  if(S.mode==='tsuku'&&S.tsLeft<ITACHI_MOVES){finishTsuku();return}   // «Хватит» после первого хода
   if(S.mode==='tsuku'){   // отмена — способность возвращается
     S.mode=null;S.ts[me]++;S.tsPiece=-1;S.sel=-1;S.moves=[];S.zaT=[];info('');
     moon.className='out';setTimeout(()=>{if(moon.className==='out')moon.style.display='none'},700);render();return;
@@ -789,7 +799,7 @@ function toggleTsuku(){
   const targets=itachiTargets();
   if(!targets.length){info('Король не видит ни одной вражеской фигуры: по прямым и диагоналям от него сначала стоят свои фигуры или пусто');return}
   const g=S.gid;
-  S.mode='tsuku';S.ts[me]--;S.zaT=targets;S.tsPiece=-1;S.sel=-1;S.moves=[];S.busy=true;
+  S.mode='tsuku';S.ts[me]--;S.tsLeft=ITACHI_MOVES;S.zaT=targets;S.tsPiece=-1;S.sel=-1;S.moves=[];S.busy=true;
   moon.className='';moon.style.display='block';
   const wait=Math.max(2200,tsukuOK&&soundOn?tsukuAudio.duration*1000:0);   // Шаринган крутится, пока звучит голос
   sharingan(wait);banner('月読','b-tsuku',wait);playTsuku();shake();
@@ -798,20 +808,104 @@ function toggleTsuku(){
 }
 function tsukuMove(to,from){
   if(from!==undefined&&from>=0){S.tsPiece=from;S.moves=tsukuMoves(from)}
-  const me=S.turn,g=S.gid,m=S.moves.find(x=>x.to===to),{nb,cap}=exec(S.b,m);
+  const me=S.turn,m=S.moves.find(x=>x.to===to),{nb,cap}=exec(S.b,m);
   S.b=nb;if(cap)S.caps[me].push(cap);
   for(const[sq,kk]of[[63,'wK'],[56,'wQ'],[7,'bK'],[0,'bQ']])if(m.from===sq||m.to===sq)S.cr[kk]=0;
-  S.ep=-1;S.half=0;if(me==='b')S.full++;
-  S.last={from:m.from,to};S.mode=null;S.tsPiece=-1;S.sel=-1;S.moves=[];S.zaT=[];
-  thaw(me);S.turn=opp(me);S.ply++;
-  S.mv[S.ply]={uci:'',to,mover:me,sac:null,power:true};
-  const moon=document.querySelector('#moon');moon.className='out';setTimeout(()=>{if(moon.className==='out')moon.style.display='none'},700);
+  S.last={from:m.from,to};S.tsPiece=-1;S.sel=-1;S.moves=[];S.tsLeft--;S.tsTo=to;
   render();
   const[x,y]=center(to);
   if(cap){thud(true);boom(.6);shake(true);if(cap.t==='q')playClip(queenAudio);burst(x,y,90,['#ff0000','#300000','#000','#fff'],{speed:9,size:5})}
   else{thud(false);burst(x,y,30,['#ff0000','#000'],{speed:5,size:4})}
-  info('');
+  const next=S.tsLeft>0?itachiTargets():[];
+  if(next.length){S.zaT=next;info(`Цукуёми: ещё ${S.tsLeft} ход вражеской фигурой (или «Хватит»)`);render();return}
+  finishTsuku();
+}
+function finishTsuku(){
+  const me=S.turn,to=S.tsTo;
+  S.mode=null;S.tsPiece=-1;S.sel=-1;S.moves=[];S.zaT=[];
+  S.ep=-1;S.half=0;if(me==='b')S.full++;
+  thaw(me);S.turn=opp(me);S.ply++;
+  S.mv[S.ply]={uci:'',to,mover:me,sac:null,power:true};
+  const moon=document.querySelector('#moon');moon.className='out';setTimeout(()=>{if(moon.className==='out')moon.style.display='none'},700);
+  info('');render();
   if(!checkEnd(me,to,null))queueEval(S.ply);else render();
+}
+
+// ================== РОНАЛДУ: ПУШКА + РИКОШЕТ ==================
+function ronaldoTargets(){
+  const me=S.turn,k=kSq(S.b,me),r=k>>3,f=k&7,out=[];
+  for(const[dr,df]of RD.concat(BD)){let rr=r+dr,ff=f+df;
+    while(ok(rr,ff)){const i=rr*8+ff,p=S.b[i];
+      if(p){if(p.c!==me&&p.t!=='k'){const nb=S.b.slice();nb[i]=null;if(!attacked(nb,k,opp(me)))out.push(i)}break}
+      rr+=dr;ff+=df}}
+  return out;
+}
+function ronaldoBtn(c,my){
+  const n=S.rn[c],active=my&&S.mode==='ronaldo';
+  return `<button class="power ronaldo ${my?'':'idle'} ${active?'on':''}" ${!my||S.busy||(S.mode&&!active)||(!active&&n<=0)?'disabled':''} onclick="toggleRonaldo()" title="Пушка: убивает первую вражескую фигуру на линии взгляда короля, рикошет оглушает ещё ${RONALDO_BOUNCES}. Тратит ход.">${active?'✖ Отмена':`⚽ ПУШКА ×${n}`}</button>`;
+}
+function toggleRonaldo(){
+  if(S.over||S.busy)return;
+  if(S.mode==='ronaldo'){S.mode=null;S.zaT=[];info('');render();return}
+  if(S.mode||S.rn[S.turn]<=0)return;
+  const t=ronaldoTargets();
+  if(!t.length){info('Король не видит ни одной вражеской фигуры для удара');return}
+  S.mode='ronaldo';S.zaT=t;S.sel=-1;S.moves=[];info('Куда бьём? (красные — на линии удара)');render();
+}
+// Рикошет детерминированный (одинаковый у обоих игроков онлайн): ближайшие вражеские фигуры, не короли
+function ricochetPath(start,me){
+  const hit=[];let cur=start;
+  for(let n=0;n<RONALDO_BOUNCES;n++){
+    let best=-1,bd=99;
+    for(let i=0;i<64;i++){const p=S.b[i];if(!p||p.c===me||p.t==='k'||hit.includes(i)||i===start)continue;
+      const d=Math.max(Math.abs((i>>3)-(cur>>3)),Math.abs((i&7)-(cur&7)));if(d<=RONALDO_RANGE&&d<bd){bd=d;best=i}}
+    if(best<0)break;hit.push(best);cur=best;
+  }
+  return hit;
+}
+function ronaldoShot(target){
+  if(S.over||S.busy||S.rn[S.turn]<=0)return;
+  const me=S.turn,g=S.gid,k=kSq(S.b,me);
+  S.rn[me]--;S.mode=null;S.zaT=[];S.busy=true;S.sel=-1;S.moves=[];render();
+  const sz=boardEl.children[0].getBoundingClientRect().width,[kx,ky]=center(k),[tx,ty]=center(target);
+  banner('SIUUU!','b-siu',1800);playSiu();
+  balls.push({x0:kx,y0:ky,x1:tx,y1:ty,t0:performance.now(),dur:320,size:sz*.55});
+  const KILL=340;
+  setTimeout(()=>{
+    if(S.gid!==g)return;
+    const cap=S.b[target],nb=S.b.slice();nb[target]=null;S.b=nb;S.caps[me].push(cap);
+    for(const[sq,kk]of[[63,'wK'],[56,'wQ'],[7,'bK'],[0,'bQ']])if(target===sq)S.cr[kk]=0;
+    boom(.9);shake(true);flash('#ffffff');if(cap.t==='q')playClip(queenAudio);
+    burst(tx,ty,140,['#ffffff','#ffd54a','#ff7a00','#222'],{speed:13,size:6});
+    render();
+    // рикошет
+    const path=ricochetPath(target,me);let from=[tx,ty];
+    path.forEach((i,n)=>{
+      const[x,y]=center(i),fr=from;from=[x,y];
+      setTimeout(()=>{if(S.gid!==g)return;balls.push({x0:fr[0],y0:fr[1],x1:x,y1:y,t0:performance.now(),dur:260,size:sz*.45,arc:sz*.8})},n*300);
+      setTimeout(()=>{if(S.gid!==g)return;const p=S.b[i];if(p){p.frozen=Math.max(p.frozen||0,1);p.stun=true}
+        tone(300,.12,'square',.12);noise(.08,2000,.6);burst(x,y,40,['#ffd54a','#fff'],{speed:6,size:4});render()},n*300+270);
+    });
+    setTimeout(()=>{
+      if(S.gid!==g)return;
+      S.busy=false;S.ep=-1;S.half=0;if(me==='b')S.full++;
+      thaw(me);S.turn=opp(me);S.last={from:k,to:target};S.ply++;
+      S.mv[S.ply]={uci:'',to:target,mover:me,sac:null,power:true};
+      info(path.length?`Рикошет оглушил ${path.length} фигур(ы) на 1 ход 💫`:'');render();
+      if(!checkEnd(me,target,null))queueEval(S.ply);else render();
+    },path.length*300+600);
+  },KILL);
+}
+let balls=[];
+function drawBalls(){
+  const now=performance.now();
+  balls=balls.filter(b=>{
+    const p=(now-b.t0)/b.dur;if(p>=1)return false;if(p<0)return true;
+    const x=b.x0+(b.x1-b.x0)*p,y=b.y0+(b.y1-b.y0)*p-(b.arc||0)*Math.sin(Math.PI*p);
+    cx.save();cx.globalAlpha=.35;cx.fillStyle='#fff';cx.beginPath();cx.arc(x-(b.x1-b.x0)*.05,y-(b.y1-b.y0)*.05,b.size*.35,0,7);cx.fill();
+    cx.globalAlpha=1;cx.translate(x,y);cx.rotate(p*12);cx.font=`${b.size}px serif`;cx.textAlign='center';cx.textBaseline='middle';cx.fillText('⚽',0,0);cx.restore();
+    return true;
+  });
 }
 
 // ================== КОМПЬЮТЕР ==================
@@ -823,12 +917,14 @@ function aiTick(){
   const me=S.ai;
   // способности, начатые раньше, доводим до конца
   if(S.mode==='za'){const t=zaKnifeTargets().sort((a,b)=>VAL[S.b[b].t]-VAL[S.b[a].t]);if(t.length)knifeThrow(t[0]);else toggleZa();return}
-  if(S.mode==='tsuku'){const m=bestTsuku();S.tsPiece=m.from;S.sel=m.from;S.moves=tsukuMoves(m.from);tsukuMove(m.to);return}
+  if(S.mode==='tsuku'){const m=bestTsuku();if(!m||(S.tsLeft<ITACHI_MOVES&&m.gain<1)){toggleTsuku();return}S.tsPiece=m.from;S.sel=m.from;S.moves=tsukuMoves(m.from);tsukuMove(m.to);return}
+  if(S.mode==='ronaldo'){S.mode=null}
   if(S.aiBusy||S.aiPly===S.ply)return;
   S.aiPly=S.ply;
   if(S.ab[me]==='zawarudo'&&S.za[me]>0&&zaKnifeTargets().some(i=>VAL[S.b[i].t]>=5)){toggleZa();return}
   if(S.ab[me]==='gojo'&&S.gj[me]>0){const v=domainSquares().filter(i=>S.b[i]&&S.b[i].c!==me&&S.b[i].t!=='k');
     if(v.length>=3||v.some(i=>S.b[i].t==='q')){activateDomain();return}}
+  if(S.ab[me]==='ronaldo'&&S.rn[me]>0){const t=ronaldoTargets().sort((a,b)=>VAL[S.b[b].t]-VAL[S.b[a].t]);if(t.length&&VAL[S.b[t[0]].t]>=5){ronaldoShot(t[0]);return}}
   if(S.ab[me]==='itachi'&&S.ts[me]>0){const m=bestTsuku();if(m&&m.gain>=3){toggleTsuku();return}}
   S.aiBusy=true;
   if(SF.ready){SF.queue.unshift({ai:true,ply:S.ply,fen:fen(),gid:S.gid,score:0});if(!SF.cur)nextJob()}
@@ -863,11 +959,12 @@ function render(){
     if(i===chk)d.classList.add('chk');
     if(S.mode==='za'&&S.zaT.includes(i))d.classList.add('zt');
     if(S.mode==='tsuku'&&!S.busy&&S.tsPiece<0&&S.zaT.includes(i))d.classList.add('zt');
+    if(S.mode==='ronaldo'&&S.zaT.includes(i))d.classList.add('zt');
     const mv=S.moves.find(m=>m.to===i);if(mv)d.classList.add(p||mv.flag==='ep'?'cap':'mv');
     if(v%8===0)d.insertAdjacentHTML('beforeend',`<span class="coord r">${8-r}</span>`);
     if(v>=56)d.insertAdjacentHTML('beforeend',`<span class="coord f">${'abcdefgh'[f]}</span>`);
     if(p)d.insertAdjacentHTML('beforeend',`<img src="${img(p.c,p.t)}" class="${S.drag&&S.drag.from===i?'ghosted':''} ${p.frozen>0?'frozen':''}">`);
-    if(p&&p.frozen>0)d.insertAdjacentHTML('beforeend',`<span class="fz">∞${p.frozen}</span>`);
+    if(p&&p.frozen>0)d.insertAdjacentHTML('beforeend',p.stun?`<span class="fz stun">💫</span>`:`<span class="fz">∞${p.frozen}</span>`);
     if(S.domain&&S.domainSq&&S.domainSq.includes(i))d.classList.add('dz');
     if(S.domain&&p&&p.t==='k'&&p.c===S.turn)d.classList.add('gk');
     const bg=S.badges[i];
@@ -881,7 +978,7 @@ function render(){
     const my=c===S.turn&&!S.over&&c!==S.ai&&(!S.net||c===S.me),n=S.za[c];
     const active=my&&S.mode==='za';
     const label=!active?`⏱ ZA WARUDO ×${n}`:(S.zaLeft===ZA_MOVES?'✖ Отмена':`▶ Время, вперёд! (${S.zaLeft})`);
-    const btn=S.ab[c]==='itachi'?itachiBtn(c,my):S.ab[c]==='gojo'?gojoBtn(c,my):S.ab[c]!=='zawarudo'?'':`<button class="power ${my?'':'idle'} ${active?'on':''}" ${!my||S.busy||(!active&&n<=0)?'disabled':''} onclick="net('toggleZa')" title="Останови время: король ходит ${ZA_MOVES} раза подряд и ест что угодно, или мечет ножи (красные кольца) в фигуру в пределах ${ZA_RANGE} клеток. Тратит ход.">${label}</button>`;
+    const btn=S.ab[c]==='ronaldo'?ronaldoBtn(c,my):S.ab[c]==='itachi'?itachiBtn(c,my):S.ab[c]==='gojo'?gojoBtn(c,my):S.ab[c]!=='zawarudo'?'':`<button class="power ${my?'':'idle'} ${active?'on':''}" ${!my||S.busy||(!active&&n<=0)?'disabled':''} onclick="net('toggleZa')" title="Останови время: король ходит ${ZA_MOVES} раза подряд и ест что угодно, или мечет ножи (красные кольца) в фигуру в пределах ${ZA_RANGE} клеток. Тратит ход.">${label}</button>`;
     return `<span class="name">${c==='w'?'Белые':'Чёрные'}</span><span class="caps">${sorted.map(p=>`<img src="${img(p.c,p.t)}">`).join('')}</span>${adv>0?`<span class="adv">+${adv}</span>`:''}${btn}`;
   };
   const top=S.flip?'w':'b',bot=opp(top);
@@ -922,7 +1019,7 @@ function confetti(){const cols=['#ff2d2d','#ffd54a','#5ff0ff','#7dff00','#b388ff
     else if(p.shape==='rect')cx.fillRect(-p.size/2,-p.size/4,p.size,p.size/2);
     else{cx.beginPath();cx.arc(0,0,p.size*p.life+1,0,7);cx.fill()}
     cx.restore()}
-  cx.globalAlpha=1;drawKnives();requestAnimationFrame(loop);
+  cx.globalAlpha=1;drawKnives();drawBalls();requestAnimationFrame(loop);
 })();
 
 // Видео в конце партии: сначала победителю (win.mp4), потом проигравшему (lose.mp4)
@@ -986,6 +1083,10 @@ function playDomain(){if(!soundOn)return;if(domainOK)playClip(domainAudio);}
 const tsukuAudio=new Audio('tsukuyomi.mp3');tsukuAudio.preload='auto';let tsukuOK=false;
 tsukuAudio.addEventListener('canplaythrough',()=>tsukuOK=true);
 function playTsuku(){if(!soundOn)return;if(tsukuOK)playClip(tsukuAudio);}
+// «SIUUU» Роналду: если положить siuuu.mp3 рядом с игрой — будет он
+const siuAudio=new Audio('siuuu.mp3');siuAudio.preload='auto';let siuOK=false;
+siuAudio.addEventListener('canplaythrough',()=>siuOK=true);
+function playSiu(){if(soundOn&&siuOK)playClip(siuAudio)}
 // Голос «the queen» — когда едят ферзя или жертвуют ферзя
 const queenAudio=new Audio('queen.mp3');queenAudio.preload='auto';
 function playClip(a){if(!soundOn)return;a.currentTime=0;a.play().catch(()=>{})}
