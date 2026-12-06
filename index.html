@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Шахматы</title>
+<style>
+:root{--light:#f0d9b5;--dark:#b58863;--bsize:min(92vw,calc(100vh - 170px),640px)}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:#262421;color:#ddd;font-family:system-ui,"Segoe UI",sans-serif;display:flex;flex-direction:column;align-items:center;overflow-x:hidden}
+#game{width:var(--bsize);margin-top:14px}
+.bar{display:flex;align-items:center;gap:10px;height:40px;font-size:15px}
+.bar .name{font-weight:700;color:#fff}
+.bar .caps{display:flex;align-items:center;height:22px}
+.bar .caps img{width:20px;height:20px;margin-right:-6px}
+.bar .adv{margin-left:8px;font-size:13px;color:#999}
+.bar.turn .name::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:#7fdb3f;margin-right:7px;box-shadow:0 0 6px #7fdb3f}
+#board{display:grid;grid-template-columns:repeat(8,1fr);width:var(--bsize);height:var(--bsize);touch-action:none;box-shadow:0 6px 24px #0008}
+#board.shake{animation:shake .5s}#board.bigshake{animation:shake .9s}
+@keyframes shake{0%,100%{transform:translate(0)}10%{transform:translate(-9px,4px) rotate(-1deg)}20%{transform:translate(8px,-6px) rotate(1deg)}30%{transform:translate(-7px,-3px)}40%{transform:translate(6px,5px)}50%{transform:translate(-5px,2px)}60%{transform:translate(4px,-3px)}70%{transform:translate(-3px,2px)}80%{transform:translate(2px,-1px)}}
+.sq{position:relative;user-select:none;cursor:pointer}
+.l{background:var(--light)}.d{background:var(--dark)}
+.sq.last::before{content:"";position:absolute;inset:0;background:rgba(205,210,60,.5)}
+.sq.sel::before{content:"";position:absolute;inset:0;background:rgba(20,85,30,.5)}
+.sq.chk{background-image:radial-gradient(ellipse at center,#ff0000 0%,#e70000 25%,rgba(169,0,0,0) 89%)}
+.sq.mv::after{content:"";position:absolute;left:36%;top:36%;width:28%;height:28%;border-radius:50%;background:rgba(20,85,30,.5);z-index:2}
+.sq.cap::after{content:"";position:absolute;inset:0;background:radial-gradient(transparent 0%,transparent 79%,rgba(20,85,30,.5) 80%);z-index:2}
+.sq.hov{box-shadow:inset 0 0 0 4px rgba(255,255,255,.65)}
+.sq img{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
+.sq img.ghosted{opacity:.3}
+.coord{position:absolute;font-size:calc(var(--bsize)/48);font-weight:700;z-index:1;pointer-events:none}
+.l .coord{color:var(--dark)}.d .coord{color:var(--light)}
+.coord.r{top:3%;left:4%}.coord.f{bottom:2%;right:5%}
+.badge{position:absolute;top:-12%;right:-12%;width:42%;height:42%;border-radius:50%;z-index:4;display:flex;align-items:center;justify-content:center;
+  color:#fff;font:900 calc(var(--bsize)/34) system-ui;box-shadow:0 2px 6px #0007;border:2px solid #fff;animation:bpop .4s}
+@keyframes bpop{from{transform:scale(0)}70%{transform:scale(1.3)}to{transform:scale(1)}}
+#ghost{position:fixed;pointer-events:none;z-index:40;display:none}
+#controls{display:flex;gap:8px;margin:10px 0 4px;flex-wrap:wrap;justify-content:center}
+#controls button{padding:7px 12px;border-radius:6px;border:none;background:#3c3a37;color:#ddd;cursor:pointer;font-size:13px}
+#controls button:hover{background:#4c4a47}
+#info{font-size:13px;color:#999;min-height:18px;margin-bottom:16px;text-align:center}
+#fx{position:fixed;inset:0;pointer-events:none;z-index:50}
+.banner{position:fixed;left:50%;top:45%;transform:translate(-50%,-50%);z-index:60;pointer-events:none;font-weight:900;white-space:nowrap;animation:pop 2s forwards;text-align:center}
+@keyframes pop{0%{transform:translate(-50%,-50%) scale(.2) rotate(-8deg);opacity:0}12%{transform:translate(-50%,-50%) scale(1.25) rotate(3deg);opacity:1}22%{transform:translate(-50%,-50%) scale(1) rotate(0)}80%{opacity:1}100%{transform:translate(-50%,-60%) scale(1.05);opacity:0}}
+.b-brill{font-size:min(11vw,86px);color:#5ff0ff;text-shadow:0 0 20px #00e5ff,0 0 50px #00b3ff,0 0 90px #fff}
+.b-sac{font-size:min(13vw,104px);color:#ff3b3b;text-shadow:0 0 20px #ff0000,0 0 60px #ff5500;font-style:italic;letter-spacing:4px}
+.b-mate{font-size:min(15vw,120px);color:#ffd54a;text-shadow:0 0 25px #ff9d00,0 0 70px #ff3d00}
+.b-hh{font-size:min(10vw,72px);color:#c3ff5a;text-shadow:0 0 20px #7dff00}
+.b-small{font-size:min(7vw,44px);color:#fff;text-shadow:0 0 14px #000,0 0 24px #000}
+.flash{position:fixed;inset:0;z-index:55;pointer-events:none;animation:fl .7s forwards}
+@keyframes fl{from{opacity:.75}to{opacity:0}}
+#lose{position:fixed;inset:0;background:#000d;display:none;flex-direction:column;align-items:center;justify-content:center;z-index:80;gap:12px}
+#lose .t{font:900 min(8vw,48px) system-ui;color:#ff4b4b;text-shadow:0 0 20px #f00}
+#lose video{max-width:90vw;max-height:70vh;border-radius:10px;box-shadow:0 0 40px #f008}
+#lose button{padding:9px 18px;border-radius:8px;border:none;background:#3c3a37;color:#ddd;cursor:pointer;font-size:14px}
+/* ZA WARUDO */
+.power{margin-left:auto;padding:5px 11px;border-radius:6px;border:none;background:linear-gradient(#ffe14a,#e0a800);color:#3a0060;font-weight:900;font-size:13px;cursor:pointer;letter-spacing:.5px}
+.power:disabled{opacity:.3;cursor:default}
+.power.on{box-shadow:0 0 14px #ffe14a,0 0 4px #fff;background:#fff}
+.power.idle{background:#3c3a37;color:#888}
+#game.stopped{--light:#cfcbef;--dark:#6b64a8}
+#game.stopped .sq img{filter:grayscale(1) contrast(1.15)}
+#game.stopped .sq.zt img{filter:drop-shadow(0 0 6px #ff2a2a)}
+.sq.zt::after{content:"";position:absolute;inset:6%;border-radius:50%;border:4px solid #ff2a2a;box-shadow:0 0 12px #ff2a2a;z-index:2;animation:zpulse .7s infinite alternate}
+@keyframes zpulse{from{transform:scale(.9);opacity:.6}to{transform:scale(1.03);opacity:1}}
+.b-za{font-size:min(14vw,112px);color:#ffe14a;font-style:italic;letter-spacing:2px;text-shadow:5px 5px 0 #5a00a0,0 0 30px #a400ff,0 0 60px #7a00ff}
+.tswave{position:fixed;width:20px;height:20px;border-radius:50%;background:#fff;mix-blend-mode:difference;pointer-events:none;z-index:45;animation:tsw 1.2s ease-out forwards}
+@keyframes tsw{0%{transform:translate(-50%,-50%) scale(0)}50%{transform:translate(-50%,-50%) scale(200);opacity:1}100%{transform:translate(-50%,-50%) scale(200);opacity:0}}
+/* Годжо: Расширение территории */
+.power.gojo{background:linear-gradient(#a98bff,#3b1d8f);color:#fff}
+#void{position:fixed;inset:0;z-index:30;pointer-events:none;display:none;
+  background:radial-gradient(1.5px 1.5px at 12% 22%,#fff,transparent),radial-gradient(1px 1px at 33% 71%,#fff,transparent),radial-gradient(2px 2px at 58% 13%,#cfe8ff,transparent),
+  radial-gradient(1px 1px at 77% 44%,#fff,transparent),radial-gradient(1.5px 1.5px at 88% 82%,#fff,transparent),radial-gradient(1px 1px at 22% 90%,#fff,transparent),
+  radial-gradient(1px 1px at 46% 38%,#fff,transparent),radial-gradient(2px 2px at 67% 64%,#fff,transparent),radial-gradient(1px 1px at 5% 55%,#fff,transparent),
+  radial-gradient(circle at var(--vx) var(--vy),rgba(255,255,255,.9) 0,rgba(140,180,255,.5) 3%,rgba(60,20,140,.55) 18%,rgba(5,0,20,.78) 55%);
+  animation:voidIn 1.2s ease-out forwards}
+@keyframes voidIn{from{clip-path:circle(0 at var(--vx) var(--vy))}to{clip-path:circle(150% at var(--vx) var(--vy))}}
+#void.out{animation:voidOut .8s ease-in forwards}
+@keyframes voidOut{from{clip-path:circle(150% at var(--vx) var(--vy))}to{clip-path:circle(0 at var(--vx) var(--vy))}}
+#game.domain #board{position:relative;z-index:31}
+#game.domain .sq.gk::after{content:"";position:absolute;inset:-30%;border-radius:50%;z-index:0;pointer-events:none;
+  background:radial-gradient(circle,rgba(255,255,255,.9) 0,rgba(127,184,255,.6) 30%,transparent 70%);animation:aura 1.1s ease-in-out infinite alternate}
+@keyframes aura{from{transform:scale(.7);opacity:.5}to{transform:scale(1.15);opacity:1}}
+#game.domain .sq{--light:#2a2350;--dark:#1a1438}
+#game.domain .sq.dz{box-shadow:inset 0 0 18px #7fb8ff}
+.sq img.frozen{filter:grayscale(1) brightness(1.25) drop-shadow(0 0 6px #7fd8ff)}
+.fz{position:absolute;left:3%;bottom:3%;z-index:3;font:900 calc(var(--bsize)/40) system-ui;color:#fff;background:#3b1d8f;border-radius:6px;padding:0 4px;box-shadow:0 0 8px #7fb8ff}
+.b-void{font-size:min(12vw,96px);color:#fff;text-shadow:0 0 20px #7fb8ff,0 0 50px #8a5cff,0 0 90px #3b1d8f;letter-spacing:6px}
+.b-void2{font-size:min(6vw,40px);color:#dbe9ff;text-shadow:0 0 16px #8a5cff;top:60%}
+/* Итачи: Цукуёми */
+.power.itachi{background:linear-gradient(#ff3b3b,#6a0000);color:#fff}
+#moon{position:fixed;inset:0;z-index:30;pointer-events:none;display:none;
+  background:radial-gradient(circle at 78% 18%,#ff2a2a 0,#d40000 7%,rgba(120,0,0,.6) 9%,transparent 16%),
+  linear-gradient(#2a0000,#600000 45%,#140000);animation:moonIn 1s ease-out forwards}
+@keyframes moonIn{from{opacity:0}to{opacity:.93}}
+#moon.out{animation:moonOut .7s forwards}@keyframes moonOut{from{opacity:.93}to{opacity:0}}
+#game.tsuku #board{position:relative;z-index:31}
+#game.tsuku .sq{--light:#e0b4b4;--dark:#5a0a0a}
+#game.tsuku .sq img{filter:grayscale(1) contrast(1.4)}
+#game.tsuku .sq.zt img{filter:drop-shadow(0 0 7px #ff0000)}
+.sharingan{position:fixed;left:50%;top:42%;z-index:62;pointer-events:none;width:min(40vw,260px);height:min(40vw,260px);
+  transform:translate(-50%,-50%);animation:shIn 2.4s forwards}
+.sharingan svg{width:100%;height:100%;animation:spin 1.2s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes shIn{0%{transform:translate(-50%,-50%) scale(0);opacity:0}15%{transform:translate(-50%,-50%) scale(1.1);opacity:1}80%{opacity:1}100%{transform:translate(-50%,-50%) scale(1.4);opacity:0}}
+.b-tsuku{font-size:min(12vw,92px);color:#ff2a2a;text-shadow:0 0 18px #000,0 0 40px #ff0000;top:72%;letter-spacing:8px}
+#pick{position:fixed;inset:0;background:#000c;display:none;align-items:center;justify-content:center;z-index:75}
+#pick .box{background:#2b2926;border-radius:14px;padding:22px 26px;max-width:min(94vw,720px);box-shadow:0 10px 40px #000}
+#pick h2{margin:0 0 16px;text-align:center;color:#fff;font-size:22px}
+#pick .cols{display:flex;gap:20px;flex-wrap:wrap;justify-content:center}
+#pick .col{flex:1;min-width:250px}
+#pick .col h3{margin:0 0 8px;font-size:15px;color:#bbb}
+.abcard{display:flex;gap:10px;align-items:center;padding:10px;border-radius:10px;border:2px solid #444;background:#36332f;margin-bottom:8px;cursor:pointer;transition:.15s}
+.abcard:hover{border-color:#777}
+.abcard.on{border-color:#ffe14a;box-shadow:0 0 14px #ffe14a55;background:#3d3828}
+.abcard .ic{font-size:30px;width:44px;text-align:center}
+.abcard b{color:#fff;display:block;font-size:15px}
+.abcard small{color:#aaa;font-size:12px;line-height:1.35}
+#pick .seg{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;justify-content:center}
+#pick .seg span{color:#bbb;font-size:14px;min-width:110px;text-align:right}
+#pick .seg button{padding:7px 12px;border-radius:7px;border:2px solid #444;background:#36332f;color:#ddd;cursor:pointer;font-size:13px}
+#pick .seg button.on{border-color:#ffe14a;background:#3d3828;color:#fff}
+#pick .netbox{text-align:center;color:#ddd;font-size:14px;margin:8px 0;line-height:1.7}
+#pick .netbox input{width:min(70vw,380px);padding:6px;border-radius:6px;border:1px solid #555;background:#1e1c1a;color:#fff;margin-right:6px}
+#pick .netbox button{padding:6px 10px;border-radius:6px;border:none;background:#7fa650;color:#fff;cursor:pointer}
+#pick .go:disabled{opacity:.5;cursor:default}
+#pick .go{display:block;margin:16px auto 0;padding:11px 28px;border:none;border-radius:8px;background:#7fa650;color:#fff;font-weight:800;font-size:16px;cursor:pointer}
+#pick .go:hover{background:#8fbb5a}
+#promo{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:70}
+#promo div{background:#3c3a37;padding:12px;border-radius:10px;display:flex;gap:8px}
+#promo button{width:80px;height:80px;border-radius:8px;border:none;background:var(--light);cursor:pointer;padding:4px}
+#promo img{width:100%;height:100%}
+</style>
+</head>
+<body>
+<div id="game">
+  <div class="bar" id="barTop"></div>
+  <div id="board"></div>
+  <div class="bar" id="barBot"></div>
+</div>
+<div id="controls">
+  <button onclick="newGameBtn()">Новая игра</button>
+  <button onclick="S.flip=!S.flip;render()">Перевернуть доску</button>
+  <button id="sndBtn" onclick="toggleSound()">Звук: вкл</button>
+</div>
+<div id="info"></div>
+<img id="ghost">
+<canvas id="fx"></canvas>
+<div id="promo"><div></div></div>
+<div id="void"></div>
+<div id="moon"></div>
+<div id="pick"><div class="box"><h2>Новая партия</h2><div class="opts"></div><h2 style="font-size:17px;margin-top:14px">Выберите способность</h2><div class="cols"></div><button class="go" onclick="startPicked()">Начать партию</button></div></div>
+<div id="lose"><div class="t"></div><video src="lose.mp4" playsinline preload="auto"></video><button onclick="nextEnd()">Закрыть</button></div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+// ================== НАСТРОЙКИ ==================
+const SF_URL='https://cdn.jsdelivr.net/npm/stockfish.js@10.0.2/stockfish.js';
+const SF_DEPTH=14, SF_MAXTIME=1500;      // глубина и макс. время анализа одного хода (мс)
+const SAC_SOUND='sacrifice.mp3';         // голос для жертвы
+const SAC_CLIP={start:0,end:null};       // обрезка: например {start:1.2,end:3.5} (в секундах)
+const GOOD_LOSS=60;                      // жертва «хорошая», если ход теряет не больше 0.6 пешки по оценке
+const BEST_LOSS=15;                      // «почти лучший» ход
+const WINNING=400;
+const ZA_USES=1;                         // сколько раз за партию можно остановить время
+const GOJO_RANGE=2;                      // 2 клетки от короля = квадрат 5×5
+const GOJO_TURNS=2;                      // сколько своих ходов замороженные фигуры пропускают
+const ZA_RANGE=3;                        // ножи долетают до фигур в пределах 3 клеток от короля
+const MUDA_DELAY=3500;                   // сколько мс звучит MUDA до того, как полетят ножи
+const ZA_MOVES=3;                        // сколько ходов королём подряд, пока время стоит                       // позиция уже полностью выиграна (+4) — бриллианта не будет
+
+// ================== ПРАВИЛА ==================
+const VAL={p:1,n:3,b:3,r:5,q:9,k:100};
+const KN=[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]];
+const KG=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+const RD=[[1,0],[-1,0],[0,1],[0,-1]],BD=[[1,1],[1,-1],[-1,1],[-1,-1]];
+const img=(c,t)=>`pieces/${c}${t.toUpperCase()}.svg`;
+const P=(t,c)=>({t,c});
+const opp=c=>c==='w'?'b':'w';
+const ok=(r,f)=>r>=0&&r<8&&f>=0&&f<8;
+const kSq=(b,c)=>b.findIndex(p=>p&&p.t==='k'&&p.c===c);
+const sqName=i=>'abcdefgh'[i&7]+(8-(i>>3));
+
+function attacked(b,sq,by){
+  const r=sq>>3,f=sq&7,pr=by==='w'?r+1:r-1;
+  for(const df of[-1,1]){if(ok(pr,f+df)){const p=b[pr*8+f+df];if(p&&p.c===by&&p.t==='p')return true}}
+  for(const[dr,df]of KN){if(ok(r+dr,f+df)){const p=b[(r+dr)*8+f+df];if(p&&p.c===by&&p.t==='n')return true}}
+  for(const[dr,df]of KG){if(ok(r+dr,f+df)){const p=b[(r+dr)*8+f+df];if(p&&p.c===by&&p.t==='k')return true}}
+  for(const[dirs,ts]of[[RD,'rq'],[BD,'bq']])for(const[dr,df]of dirs){
+    let rr=r+dr,ff=f+df;
+    while(ok(rr,ff)){const p=b[rr*8+ff];if(p){if(p.c===by&&ts.includes(p.t))return true;break}rr+=dr;ff+=df}
+  }
+  return false;
+}
+function pseudo(st,sq){
+  const b=st.b,p=b[sq],r=sq>>3,f=sq&7,out=[];
+  const add=(to,flag)=>out.push({from:sq,to,flag});
+  const free=to=>!b[to]||b[to].c!==p.c;
+  if(p.t==='p'){
+    const d=p.c==='w'?-1:1,start=p.c==='w'?6:1,last=p.c==='w'?0:7;
+    const pp=to=>add(to,(to>>3)===last?'promo':null);
+    if(ok(r+d,f)&&!b[(r+d)*8+f]){pp((r+d)*8+f);if(r===start&&!b[(r+2*d)*8+f])add((r+2*d)*8+f,'double')}
+    for(const df of[-1,1]){if(!ok(r+d,f+df))continue;const to=(r+d)*8+f+df,t=b[to];
+      if(t&&t.c!==p.c)pp(to);else if(!t&&to===st.ep)add(to,'ep')}
+  }else if(p.t==='n'||p.t==='k'){
+    for(const[dr,df]of(p.t==='n'?KN:KG)){if(ok(r+dr,f+df)){const to=(r+dr)*8+f+df;if(free(to))add(to)}}
+    if(p.t==='k'){
+      const home=p.c==='w'?60:4,R=k=>{const x=b[k];return x&&x.t==='r'&&x.c===p.c};
+      if(sq===home&&st.cr){
+        if(st.cr[p.c+'K']&&!b[home+1]&&!b[home+2]&&R(home+3))add(home+2,'castleK');
+        if(st.cr[p.c+'Q']&&!b[home-1]&&!b[home-2]&&!b[home-3]&&R(home-4))add(home-2,'castleQ');
+      }
+    }
+  }else{
+    const dirs=p.t==='r'?RD:p.t==='b'?BD:RD.concat(BD);
+    for(const[dr,df]of dirs){let rr=r+dr,ff=f+df;
+      while(ok(rr,ff)){const to=rr*8+ff;if(b[to]){if(b[to].c!==p.c)add(to);break}add(to);rr+=dr;ff+=df}}
+  }
+  return out;
+}
+function exec(b,m){
+  const nb=b.slice(),p=nb[m.from];let cap=nb[m.to];
+  if(m.flag==='ep'){const cs=m.to+(p.c==='w'?8:-8);cap=nb[cs];nb[cs]=null}
+  nb[m.to]=m.flag==='promo'?P(m.promo||'q',p.c):p;nb[m.from]=null;
+  if(m.flag==='castleK'){nb[m.to-1]=nb[m.to+1];nb[m.to+1]=null}
+  if(m.flag==='castleQ'){nb[m.to+1]=nb[m.to-2];nb[m.to-2]=null}
+  return{nb,cap};
+}
+function legal(st,sq){
+  const p=st.b[sq];if(!p||p.c!==st.turn||p.frozen>0)return[];
+  const o=opp(p.c);
+  return pseudo(st,sq).filter(m=>{
+    if(m.flag==='castleK'||m.flag==='castleQ'){
+      if(attacked(st.b,sq,o))return false;
+      if(attacked(st.b,m.flag==='castleK'?sq+1:sq-1,o))return false;
+    }
+    const{nb}=exec(st.b,m);return!attacked(nb,kSq(nb,p.c),o);
+  });
+}
+function allLegal(st){let a=[];for(let i=0;i<64;i++){const p=st.b[i];if(p&&p.c===st.turn)a=a.concat(legal(st,i))}return a}
+
+// Сколько материала теряет владелец фигуры на sq, если соперник её бьёт (грубый размен 1-в-1)
+function hangLoss(b,sq,owner){
+  const p=b[sq];if(!p||p.t==='k')return 0;
+  const st={b,turn:opp(owner),ep:-1,cr:null};
+  let minA=Infinity;
+  for(let i=0;i<64;i++){const q=b[i];if(q&&q.c===st.turn&&legal(st,i).some(m=>m.to===sq))minA=Math.min(minA,VAL[q.t])}
+  if(minA===Infinity)return 0;
+  return attacked(b,sq,owner)?Math.max(0,VAL[p.t]-minA):VAL[p.t];
+}
+// Ход отдаёт материал? (смотрим, какие наши фигуры стали «висеть» после хода)
+function materialSac(b0,b1,m,mover,cap){
+  // возвращает тип отданной фигуры ('q','r',...) или null
+  let worst=0,type=null;
+  for(let i=0;i<64;i++){
+    const p=b1[i];if(!p||p.c!==mover||p.t==='k'||VAL[p.t]<3)continue;
+    const before=(i===m.to)?0:hangLoss(b0,i,mover),d=hangLoss(b1,i,mover)-before;
+    if(d>worst){worst=d;type=p.t}
+  }
+  return worst-(cap?VAL[cap.t]:0)>=2?type:null;
+}
+
+function fen(){
+  let s='';
+  for(let r=0;r<8;r++){let e=0;for(let f=0;f<8;f++){const p=S.b[r*8+f];if(!p){e++;continue}if(e){s+=e;e=0}s+=p.c==='w'?p.t.toUpperCase():p.t}if(e)s+=e;if(r<7)s+='/'}
+  const cr=(S.cr.wK?'K':'')+(S.cr.wQ?'Q':'')+(S.cr.bK?'k':'')+(S.cr.bQ?'q':'');
+  return `${s} ${S.turn} ${cr||'-'} ${S.ep>=0?sqName(S.ep):'-'} ${S.half} ${S.full}`;
+}
+
+// ================== СПОСОБНОСТИ ==================
+const ABILITIES={
+  zawarudo:{icon:'⏱',name:'ZA WARUDO — Дио Брандо',desc:`Останови время: король ходит до ${3} раз подряд и ест что угодно, или мечет ножи в фигуру в пределах 3 клеток. Один раз за партию.`},
+  gojo:{icon:'∞',name:'Расширение территории — Годжо Сатору',desc:'Безграничная Пустота: все вражеские фигуры в квадрате 5×5 вокруг твоего короля замирают на 2 хода. Тратит ход. Один раз за партию.'},
+  itachi:{icon:'👁',name:'Цукуёми — Итачи Учиха',desc:'Шаринган: король смотрит по прямым и диагоналям — первую вражескую фигуру, которую он видит (не короля), бери под контроль и сделай ею ход за соперника, например съешь ею его же фигуру. Тратит ход. Один раз за партию.'},
+  none:{icon:'♟',name:'Без способности',desc:'Обычные шахматы.'}
+};
+let chosen={w:'zawarudo',b:'zawarudo',opp:'ai',human:'w',level:'mid'};
+const LEVELS={easy:{name:'Лёгкий',skill:2,time:300},mid:{name:'Средний',skill:8,time:600},hard:{name:'Сильный',skill:20,time:1200}};
+function seg(label,opts,key){
+  return `<div class="seg"><span>${label}</span>${opts.map(([v,t])=>`<button class="${chosen[key]===v?'on':''}" onclick="chosen['${key}']='${v}';openPick()">${t}</button>`).join('')}</div>`;
+}
+function abilityCol(title,key){
+  const col=document.createElement('div');col.className='col';col.innerHTML=`<h3>${title}</h3>`;
+  for(const id in ABILITIES){const a=ABILITIES[id],card=document.createElement('div');
+    card.className='abcard'+(chosen[key]===id?' on':'');
+    card.innerHTML=`<div class="ic">${a.icon}</div><div><b>${a.name}</b><small>${a.desc}</small></div>`;
+    card.onclick=()=>{chosen[key]=id;openPick()};col.append(card)}
+  return col;
+}
+function openPick(){
+  const cols=document.querySelector('#pick .cols');cols.innerHTML='';
+  const opts=document.querySelector('#pick .opts'),go=document.querySelector('#pick .go');
+  if(!chosen.mine)chosen.mine='zawarudo';
+  if(NET.room){   // друг открыл ссылку-приглашение
+    opts.innerHTML=`<div class="netbox">🌐 Тебя позвали в онлайн-партию (комната <b>${NET.room}</b>)</div>`;
+    cols.append(abilityCol('Твоя способность','mine'));
+    go.textContent='Подключиться';
+  }else{
+    opts.innerHTML=seg('Противник:',[['ai','🤖 Компьютер'],['online','🌐 Друг онлайн'],['friend','👥 За одним экраном']],'opp')+
+      (chosen.opp!=='friend'?seg('Ты играешь за:',[['w','⚪ Белых'],['b','⚫ Чёрных']],'human'):'')+
+      (chosen.opp==='ai'?seg('Сложность:',Object.entries(LEVELS).map(([k,v])=>[k,v.name]),'level'):'')+
+      (chosen.opp==='online'?'<div class="netbox" id="netbox">Друг выберет свою способность сам, когда откроет ссылку.</div>':'');
+    if(chosen.opp==='online')cols.append(abilityCol('Твоя способность','mine'));
+    else for(const c of['w','b']){
+      const who=chosen.opp==='ai'?(c===chosen.human?' — ты':' — компьютер'):'';
+      cols.append(abilityCol(`${c==='w'?'⚪ Белые':'⚫ Чёрные'}${who}`,c));
+    }
+    go.textContent=chosen.opp==='online'?'Создать комнату':'Начать партию';
+  }
+  go.disabled=false;
+  document.querySelector('#pick').style.display='flex';
+}
+function startPicked(){
+  ac();
+  if(NET.room){joinRoom();return}
+  if(chosen.opp==='online'){hostRoom();return}
+  document.querySelector('#pick').style.display='none';newGame();
+}
+function newGameBtn(){
+  if(S&&S.net&&NET.conn&&NET.conn.open){NET.color=opp(NET.color);NET.conn.send({t:'restart'});beginOnline();return}
+  openPick();
+}
+
+// ================== ОНЛАЙН (PeerJS: ходы идут напрямую между браузерами) ==================
+const NET={peer:null,conn:null,color:null,myAb:null,friendAb:null,inbox:[],room:new URLSearchParams(location.search).get('room')};
+function netMsg(html){const b=document.querySelector('#netbox')||document.querySelector('#pick .netbox');if(b)b.innerHTML=html}
+function inviteLink(id){return location.origin+location.pathname+'?room='+id}
+function hostRoom(){
+  if(!window.Peer){netMsg('Не загрузилась библиотека связи (нужен интернет)');return}
+  const go=document.querySelector('#pick .go');go.disabled=true;go.textContent='Ждём друга…';
+  const id=Math.random().toString(36).slice(2,8);
+  if(NET.peer)NET.peer.destroy();
+  NET.peer=new Peer('superchess-'+id);
+  NET.peer.on('open',()=>{const link=inviteLink(id);
+    netMsg(`Отправь другу ссылку:<br><input id="invite" readonly value="${link}" onclick="this.select()"><button onclick="navigator.clipboard.writeText('${link}');this.textContent='Скопировано ✓'">Копировать</button><br>Ждём, пока друг подключится…`)});
+  NET.peer.on('connection',c=>{if(NET.conn&&NET.conn.open){c.close();return}NET.conn=c;c.on('data',onNet);c.on('close',netLost)});
+  NET.peer.on('error',e=>{netMsg('Ошибка связи: '+e.type);go.disabled=false;go.textContent='Создать комнату'});
+}
+function joinRoom(){
+  if(!window.Peer){netMsg('Не загрузилась библиотека связи (нужен интернет)');return}
+  const go=document.querySelector('#pick .go');go.disabled=true;go.textContent='Подключаюсь…';
+  NET.peer=new Peer();
+  NET.peer.on('open',()=>{
+    const c=NET.peer.connect('superchess-'+NET.room,{reliable:true});NET.conn=c;
+    c.on('open',()=>{c.send({t:'hello',ab:chosen.mine});netMsg('Подключились! Ждём начала…')});
+    c.on('data',onNet);c.on('close',netLost);
+  });
+  NET.peer.on('error',e=>{netMsg(e.type==='peer-unavailable'?'Комната не найдена — попроси друга прислать новую ссылку':'Ошибка связи: '+e.type);go.disabled=false;go.textContent='Подключиться'});
+}
+function netLost(){if(S)info('⚠ Связь с другом потеряна');}
+function onNet(d){
+  if(d.t==='hello'){NET.friendAb=d.ab;NET.myAb=chosen.mine;NET.color=chosen.human;
+    NET.conn.send({t:'start',color:opp(NET.color),myAb:NET.friendAb,friendAb:NET.myAb});beginOnline()}
+  else if(d.t==='start'){NET.color=d.color;NET.myAb=d.myAb;NET.friendAb=d.friendAb;beginOnline()}
+  else if(d.t==='restart'){NET.color=opp(NET.color);beginOnline()}
+  else if(d.t==='act'){NET.inbox.push(d)}
+}
+function beginOnline(){
+  chosen.opp='online';chosen[NET.color]=NET.myAb;chosen[opp(NET.color)]=NET.friendAb;
+  document.querySelector('#pick').style.display='none';newGame();
+  info(`🌐 Онлайн. Ты играешь за ${NET.color==='w'?'белых':'чёрных'}`);
+}
+// Действия соперника выполняем по очереди, когда на нашей доске не идёт анимация
+setInterval(()=>{
+  while(NET.inbox.length&&S&&!S.busy){const d=NET.inbox.shift();if(typeof window[d.name]==='function')window[d.name](...d.args);render()}
+},100);
+// Своё действие: выполнить у себя и отправить другу
+function net(name,...args){
+  if(S.net&&S.turn!==S.me)return;
+  window[name](...args);
+  if(S.net&&NET.conn&&NET.conn.open)NET.conn.send({t:'act',name,args});
+}
+
+// ================== ИГРА ==================
+let S,gid=0,soundOn=true;
+function newGame(){
+  if(typeof hideEnd==='function'&&S)hideEnd();
+  const b=Array(64).fill(null),back='rnbqkbnr';
+  for(let f=0;f<8;f++){b[f]=P(back[f],'b');b[8+f]=P('p','b');b[48+f]=P('p','w');b[56+f]=P(back[f],'w')}
+  S={b,turn:'w',cr:{wK:1,wQ:1,bK:1,bQ:1},ep:-1,half:0,full:1,sel:-1,moves:[],last:null,over:false,
+     caps:{w:[],b:[]},flip:S?S.flip:false,ply:0,evals:[],mv:[],badges:{},gid:++gid,drag:null,
+     ab:{...chosen},za:{w:chosen.w==='zawarudo'?ZA_USES:0,b:chosen.b==='zawarudo'?ZA_USES:0},mode:null,zaT:[],zaLeft:0,busy:false,
+     gj:{w:chosen.w==='gojo'?1:0,b:chosen.b==='gojo'?1:0},domain:false,
+     ts:{w:chosen.w==='itachi'?1:0,b:chosen.b==='itachi'?1:0},tsPiece:-1,
+     ai:chosen.opp==='ai'?opp(chosen.human):null,aiBusy:false,aiPly:-1,
+     net:chosen.opp==='online'&&!!NET.conn,me:chosen.opp==='online'?NET.color:null};
+  if(S.net)S.flip=S.me==='b';
+  if(chosen.opp==='ai')S.flip=chosen.human==='b';
+  queueEval(0);
+  render();
+}
+
+function doMove(m){
+  const mover=S.turn,moving=S.b[m.from],b0=S.b;
+  const{nb,cap}=exec(S.b,m);S.b=nb;
+  if(cap)S.caps[mover].push(cap);
+  if(moving.t==='k'){S.cr[mover+'K']=0;S.cr[mover+'Q']=0}
+  for(const[sq,k]of[[63,'wK'],[56,'wQ'],[7,'bK'],[0,'bQ']])if(m.from===sq||m.to===sq)S.cr[k]=0;
+  S.ep=m.flag==='double'?(m.from+m.to)/2:-1;
+  S.half=(cap||moving.t==='p')?0:S.half+1;if(mover==='b')S.full++;
+  thaw(mover);
+  S.turn=opp(mover);S.last={from:m.from,to:m.to};S.sel=-1;S.moves=[];S.ply++;
+  const ply=S.ply;
+  const sac=materialSac(b0,nb,m,mover,cap);
+  S.mv[ply]={uci:sqName(m.from)+sqName(m.to)+(m.flag==='promo'?(m.promo||'q'):''),to:m.to,mover,sac};
+  render();
+  immediateFx(m,cap,mover,sac);
+  if(!S.over)queueEval(ply);
+  render();
+}
+
+function checkEnd(mover,to,sac){
+  const o=S.turn,ks=kSq(S.b,o),inCheck=attacked(S.b,ks,mover),m={to};
+  if(!allLegal(S).length){
+    S.over=true;
+    if(inCheck){
+      if(sac){badge(m.to,'!!','#26c2a3');banner('!! БРИЛЛИАНТ !!','b-brill',2200);playSac(sac)}
+      setTimeout(()=>{
+        const[kx,ky]=center(ks);
+        banner('МАТ!','b-mate',3500);flash('#ffb300');shake(true);boom(1);setTimeout(()=>boom(.8),250);fanfare();
+        for(let i=0;i<4;i++)setTimeout(()=>burst(kx,ky,140,['#ffd54a','#ff7a00','#ff2d2d','#fff'],{speed:14,size:6}),i*250);
+        confetti();
+      },sac?1600:0);
+      info(`Мат. Победили ${mover==='w'?'белые':'чёрные'}`);
+      setTimeout(()=>showEnd(mover),sac?4800:3200);
+    }else{banner('ПАТ','b-small');info('Пат — ничья')}
+    return true;
+  }
+  return false;
+}
+function immediateFx(m,cap,mover,sac){
+  const o=S.turn,ks=kSq(S.b,o),inCheck=attacked(S.b,ks,mover),[x,y]=center(m.to);
+  if(checkEnd(mover,m.to,sac))return;
+  if(m.flag==='ep'){banner('HOLY HELL! 🧱','b-hh');shake();boom(.5);burst(x,y,90,['#c3ff5a','#7dff00','#fff'],{speed:9,size:5})}
+  else if(cap){thud(true);if(cap.t==='q')playClip(queenAudio);burst(x,y,30,['#ff9d00','#ffd54a','#777'],{speed:5,size:3})}
+  else thud(false);
+  if(m.flag==='promo'){chime();burst(x,y,60,['#ffd54a','#fff'],{speed:6,size:5,shape:'diamond'})}
+  if(inCheck)tone(880,.12,'square',.06,.05);
+}
+
+// Классификация хода после анализа Stockfish (как на chess.com)
+function classify(ply){
+  const mv=S.mv[ply],e0=S.evals[ply-1],e1=S.evals[ply];
+  if(!mv||!e0||!e1||mv.done)return;
+  mv.done=true;
+  const before=e0.score,after=-e1.score,loss=before-after,isBest=e0.best===mv.uci;
+  mv.loss=loss;
+  if(!mv.sac)return;
+  if(loss>GOOD_LOSS&&!isBest)return;                     // зевок, а не жертва
+  const [x,y]=center(mv.to);
+  if((isBest||loss<=BEST_LOSS)&&before<WINNING&&after>-150){
+    badge(mv.to,'!!','#26c2a3');
+    banner('!! БРИЛЛИАНТ !!','b-brill',2400);flash('#00e5ff');shake(true);chime();boom(.6);
+    for(let i=0;i<3;i++)setTimeout(()=>burst(x,y,90,['#5ff0ff','#00b3ff','#ffffff','#b388ff'],{speed:12,size:9,shape:'diamond'}),i*200);
+    setTimeout(()=>playSac(mv.sac),500);
+  }else if(after>-300){
+    badge(mv.to,'!','#e0402b');
+    banner('SACRIFICE!','b-sac',2000);flash('#ff2020');shake(true);boom(.8);playSac(mv.sac);
+    burst(x,y,150,['#ff2d2d','#ff7a00','#ffd54a','#400'],{speed:13,size:6});
+  }
+}
+
+// ================== STOCKFISH ==================
+const SF={w:null,ready:false,failed:false,queue:[],cur:null};
+function initSF(){
+  try{
+    const blob=new Blob([`importScripts('${SF_URL}');`],{type:'application/javascript'});
+    SF.w=new Worker(URL.createObjectURL(blob));
+    SF.w.onmessage=e=>onSF(String(e.data));
+    SF.w.onerror=()=>sfFail();
+    SF.w.postMessage('uci');
+    setTimeout(()=>{if(!SF.ready)sfFail()},20000);
+  }catch(e){sfFail()}
+}
+function sfFail(){if(SF.ready)return;SF.failed=true;info('Stockfish не загрузился (нужен интернет) — жертвы не оцениваются')}
+function onSF(line){
+  if(line==='uciok'){SF.w.postMessage('isready');return}
+  if(line==='readyok'&&!SF.ready){SF.ready=true;info('');nextJob();return}
+  if(!SF.cur)return;
+  if(line.startsWith('info')&&line.includes(' score ')){
+    const m=line.match(/score (cp|mate) (-?\d+)/);
+    if(m){const n=+m[2];SF.cur.score=m[1]==='cp'?n:(n>0?10000-n*10:-10000-n*10)}
+  }else if(line.startsWith('bestmove')){
+    const job=SF.cur;SF.cur=null;job.best=line.split(' ')[1];
+    if(job.ai){SF.w.postMessage('setoption name Skill Level value 20');if(job.gid===S.gid)aiPlay(job.best,job.ply);nextJob();return}
+    if(job.gid===S.gid){S.evals[job.ply]={score:job.score,best:job.best};classify(job.ply);classify(job.ply+1)}
+    nextJob();
+  }
+}
+function queueEval(ply){SF.queue.push({ply,fen:fen(),gid:S.gid,score:0});if(SF.ready&&!SF.cur)nextJob()}
+function nextJob(){
+  SF.queue=SF.queue.filter(j=>j.gid===S.gid);
+  if(SF.cur||!SF.queue.length)return;
+  SF.cur=SF.queue.shift();
+  if(SF.cur.ai){const L=LEVELS[chosen.level]||LEVELS.mid;
+    SF.w.postMessage('setoption name Skill Level value '+L.skill);
+    SF.w.postMessage('position fen '+SF.cur.fen);SF.w.postMessage('go movetime '+L.time);return}
+  SF.w.postMessage('position fen '+SF.cur.fen);
+  SF.w.postMessage(`go depth ${SF_DEPTH} movetime ${SF_MAXTIME}`);
+}
+
+// ================== ВВОД (клик и перетаскивание) ==================
+const boardEl=document.querySelector('#board'),ghost=document.querySelector('#ghost');
+function sqFromPoint(x,y){const el=document.elementFromPoint(x,y);const s=el&&el.closest('.sq');return s?+s.dataset.i:-1}
+boardEl.addEventListener('pointerdown',e=>{
+  if(S.over||S.busy||e.button>0||S.turn===S.ai||(S.net&&S.turn!==S.me))return;
+  const i=sqFromPoint(e.clientX,e.clientY);if(i<0)return;
+  ac();
+  if(S.mode==='tsuku'){
+    if(S.tsPiece>=0&&S.moves.some(m=>m.to===i)){net('tsukuMove',i,S.tsPiece);return}
+    if(S.zaT.includes(i)){S.tsPiece=i;S.sel=i;S.moves=tsukuMoves(i);info('Куда пойдёт фигура под Цукуёми?')}
+    else if(S.tsPiece>=0){S.tsPiece=-1;S.sel=-1;S.moves=[];info('Выбери вражескую фигуру под контроль')}
+    render();return;
+  }
+  if(S.mode==='za'){if(S.moves.some(m=>m.to===i))net('zaStep',i);else if(S.zaT.includes(i))net('knifeThrow',i);return}
+  const p=S.b[i];
+  if(S.sel>=0&&S.moves.some(m=>m.to===i)){tryMove(i);return}
+  if(p&&p.c===S.turn&&p.frozen>0)info(`Эта фигура в Безграничной Пустоте ещё ${p.frozen} ход(а)`);
+  if(p&&p.c===S.turn){
+    const was=S.sel===i;
+    S.sel=i;S.moves=legal(S,i);
+    const r=boardEl.children[0].getBoundingClientRect();
+    S.drag={from:i,was,size:r.width,moved:false};
+    ghost.src=img(p.c,p.t);ghost.style.width=ghost.style.height=r.width+'px';
+    moveGhost(e);ghost.style.display='block';
+    boardEl.setPointerCapture(e.pointerId);
+  }else{S.sel=-1;S.moves=[]}
+  render();
+});
+function moveGhost(e){ghost.style.left=(e.clientX-S.drag.size/2)+'px';ghost.style.top=(e.clientY-S.drag.size/2)+'px'}
+boardEl.addEventListener('pointermove',e=>{
+  if(!S.drag)return;S.drag.moved=true;moveGhost(e);
+  const i=sqFromPoint(e.clientX,e.clientY);
+  document.querySelectorAll('.sq.hov').forEach(s=>s.classList.remove('hov'));
+  if(i>=0&&S.moves.some(m=>m.to===i))boardEl.querySelector(`[data-i="${i}"]`).classList.add('hov');
+});
+boardEl.addEventListener('pointerup',e=>{
+  if(!S.drag)return;
+  const d=S.drag;S.drag=null;ghost.style.display='none';
+  const i=sqFromPoint(e.clientX,e.clientY);
+  if(i>=0&&i!==d.from&&S.moves.some(m=>m.to===i)){tryMove(i);return}
+  if(i===d.from&&d.was&&!d.moved){S.sel=-1;S.moves=[]}
+  render();
+});
+function tryMove(i){
+  const m=S.moves.find(x=>x.to===i);
+  if(m.flag==='promo')askPromo(m);else net('doMove',m);
+}
+function askPromo(m){
+  const box=document.querySelector('#promo'),inner=box.firstElementChild;inner.innerHTML='';
+  for(const t of'qrbn'){const bt=document.createElement('button');bt.innerHTML=`<img src="${img(S.turn,t)}">`;
+    bt.onclick=()=>{box.style.display='none';net('doMove',{...m,promo:t})};inner.append(bt)}
+  box.style.display='flex';
+}
+
+// ================== ZA WARUDO: остановка времени + ножи ==================
+// Во время остановки времени король делает до ZA_MOVES ходов подряд.
+// Промежуточные клетки могут быть под боем (время же стоит), но в конце король не должен стоять под шахом.
+function canFinish(b,sq,left,me){
+  if(!attacked(b,sq,opp(me)))return true;
+  if(left<=0)return false;
+  const r=sq>>3,f=sq&7;
+  for(const[dr,df]of KG){if(!ok(r+dr,f+df))continue;const to=(r+dr)*8+f+df,t=b[to];
+    if(t&&(t.c===me||t.t==='k'))continue;const nb=b.slice();nb[to]=nb[sq];nb[sq]=null;
+    if(canFinish(nb,to,left-1,me))return true}
+  return false;
+}
+function zaKingMoves(){
+  const me=S.turn,k=kSq(S.b,me),r=k>>3,f=k&7,out=[];
+  for(const[dr,df]of KG){if(!ok(r+dr,f+df))continue;const to=(r+dr)*8+f+df,t=S.b[to];
+    if(t&&(t.c===me||t.t==='k'))continue;
+    const nb=S.b.slice();nb[to]=nb[k];nb[k]=null;
+    if(canFinish(nb,to,S.zaLeft-1,me))out.push({from:k,to,flag:'za'})}
+  return out;
+}
+function toggleZa(){
+  if(S.over||S.busy)return;
+  const me=S.turn;
+  if(S.mode==='za'){
+    if(S.zaLeft===ZA_MOVES){S.mode=null;S.za[me]++;S.sel=-1;S.moves=[];info('');render();return}   // отмена до первого хода
+    if(attacked(S.b,kSq(S.b,me),opp(me))){info('Король под шахом — уйди с этой клетки, прежде чем пустить время');return}
+    endZa();return;
+  }
+  if(S.za[me]<=0)return;
+  S.mode='za';S.za[me]--;S.zaLeft=ZA_MOVES;S.zaFrom=kSq(S.b,me);S.zaCaps=0;
+  const k=kSq(S.b,me),[kx,ky]=center(k);
+  const w=document.createElement('div');w.className='tswave';w.style.left=kx+'px';w.style.top=ky+'px';
+  document.body.append(w);setTimeout(()=>w.remove(),1300);
+  banner('ZA WARUDO!','b-za',1700);playZa();shake();
+  if(!zaOK)for(let i=0;i<5;i++)tone(i%2?900:1200,.04,'square',.05,.9+i*.25);   // тиканье только без mp3
+  // пока звучит «ZA WARUDO!», ходить нельзя никому
+  const g=S.gid,wait=zaOK&&soundOn?zaAudio.duration*1000:1700;
+  S.busy=true;S.sel=-1;S.moves=[];S.zaT=[];info('ZA WARUDO!');render();
+  setTimeout(()=>{
+    if(S.gid!==g)return;
+    S.busy=false;S.sel=k;S.moves=zaKingMoves();S.zaT=zaKnifeTargets();
+    info(`Время остановлено! Король ходит ${ZA_MOVES} раза подряд или мечет ножи`);
+    render();
+  },wait);
+}
+function zaStep(to){
+  const me=S.turn,k=kSq(S.b,me),cap=S.b[to],nb=S.b.slice();
+  nb[to]=nb[k];nb[k]=null;S.b=nb;
+  S.cr[me+'K']=0;S.cr[me+'Q']=0;
+  for(const[sq,kk]of[[63,'wK'],[56,'wQ'],[7,'bK'],[0,'bQ']])if(to===sq)S.cr[kk]=0;
+  S.last={from:k,to};S.zaLeft--;
+  const[x,y]=center(to);
+  if(cap){S.caps[me].push(cap);S.zaCaps++;thud(true);boom(.5);if(cap.t==='q')playClip(queenAudio);
+    render();const[cx2,cy2]=center(to);burst(cx2,cy2,80,['#d8d8e8','#a0a0b8','#ff2d2d','#fff'],{speed:9,size:5});shake()}
+  else thud(false);
+  if(S.zaLeft<=0){endZa();return}
+  S.sel=to;S.moves=zaKingMoves();S.zaT=zaKnifeTargets();
+  info(`Время стоит… ещё ходов королём: ${S.zaLeft}. «Время, вперёд!» — закончить раньше`);
+  render();
+}
+// Ножи: любая вражеская фигура (кроме короля) в пределах ZA_RANGE клеток от короля, даже защищённая.
+// Бросок ножей завершает остановку времени.
+function zaKnifeTargets(){
+  const me=S.turn,k=kSq(S.b,me),kr=k>>3,kf=k&7,out=[];
+  for(let i=0;i<64;i++){
+    const p=S.b[i];if(!p||p.c===me||p.t==='k')continue;
+    if(Math.max(Math.abs((i>>3)-kr),Math.abs((i&7)-kf))>ZA_RANGE)continue;
+    const nb=S.b.slice();nb[i]=null;
+    if(!attacked(nb,k,opp(me)))out.push(i);
+  }
+  return out;
+}
+function knifeThrow(target){
+  const g=S.gid,me=S.turn,k=kSq(S.b,me);
+  S.busy=true;S.sel=-1;S.moves=[];S.zaT=[];render();
+  const[kx,ky]=center(k),[tx,ty]=center(target),sz=boardEl.children[0].getBoundingClientRect().width;
+  // звучит весь «MUDA MUDA…»: первые MUDA_DELAY мс ножей нет, дальше они летят до конца звука
+  const clip=mudaOK&&soundOn,total=clip?mudaAudio.duration*1000:1300,delay=clip?Math.min(MUDA_DELAY,total-500):0;
+  const win=total-delay,N=Math.max(8,Math.round(win/90)),step=(win-250)/N;
+  playMuda();
+  for(let i=0;i<N;i++){
+    knives.push({x0:kx+(Math.random()-.5)*sz*.6,y0:ky+(Math.random()-.5)*sz*.6,x1:tx+(Math.random()-.5)*sz*.35,y1:ty+(Math.random()-.5)*sz*.35,
+      t0:performance.now()+delay+i*step,dur:230,len:sz*.55,
+      hit:()=>{if(S.gid!==g)return;tone(2400+Math.random()*800,.04,'square',.05);
+        const[hx,hy]=center(target);burst(hx,hy,6,['#fff','#ccd'],{speed:4,size:2})}});
+  }
+  setTimeout(()=>{
+    if(S.gid!==g)return;
+    mudaAudio.pause();
+    const cap=S.b[target],nb=S.b.slice();nb[target]=null;S.b=nb;S.caps[me].push(cap);
+    for(const[sq,kk]of[[63,'wK'],[56,'wQ'],[7,'bK'],[0,'bQ']])if(target===sq)S.cr[kk]=0;
+    boom(.7);shake(true);if(cap.t==='q')playClip(queenAudio);
+    const[hx,hy]=center(target);burst(hx,hy,120,['#d8d8e8','#a0a0b8','#ff2d2d','#fff'],{speed:11,size:5});
+    S.mode='za';render();   // busy остаётся true до конца остановки времени
+    setTimeout(()=>{if(S.gid===g)endZa()},500);
+  },total+30);
+}
+let knives=[];
+function drawKnives(){
+  const now=performance.now();
+  knives=knives.filter(k=>{
+    const p=(now-k.t0)/k.dur;if(p<0)return true;
+    if(p>=1){k.hit();return false}
+    const x=k.x0+(k.x1-k.x0)*p,y=k.y0+(k.y1-k.y0)*p,a=Math.atan2(k.y1-k.y0,k.x1-k.x0),L=k.len;
+    cx.save();cx.translate(x,y);cx.rotate(a);cx.globalAlpha=1;
+    cx.strokeStyle='rgba(255,255,255,.35)';cx.lineWidth=2;cx.beginPath();cx.moveTo(-L*1.6,0);cx.lineTo(-L*.4,0);cx.stroke();
+    const gr=cx.createLinearGradient(0,-L*.08,0,L*.08);gr.addColorStop(0,'#fff');gr.addColorStop(.5,'#b8bccc');gr.addColorStop(1,'#6e7284');
+    cx.fillStyle=gr;cx.beginPath();cx.moveTo(L*.5,0);cx.lineTo(-L*.05,-L*.08);cx.lineTo(-L*.05,L*.08);cx.closePath();cx.fill();
+    cx.fillStyle='#c9a227';cx.fillRect(-L*.1,-L*.13,L*.05,L*.26);
+    cx.fillStyle='#3a2a1a';cx.fillRect(-L*.4,-L*.05,L*.3,L*.1);
+    cx.restore();return true;
+  });
+}
+function endZa(){
+  const me=S.turn,g=S.gid,k=kSq(S.b,me);
+  S.mode=null;S.sel=-1;S.moves=[];S.busy=true;
+  S.ep=-1;S.half=0;if(me==='b')S.full++;
+  thaw(me);
+  S.turn=opp(me);S.ply++;
+  S.mv[S.ply]={uci:'',to:k,mover:me,sac:null,power:true};
+  render();
+  const[kx,ky]=center(k);
+  banner('Время снова идёт','b-small',1400);
+  const w2=document.createElement('div');w2.className='tswave';w2.style.left=kx+'px';w2.style.top=ky+'px';w2.style.animationDuration='.7s';
+  document.body.append(w2);setTimeout(()=>w2.remove(),800);
+  setTimeout(()=>{
+    if(S.gid!==g)return;
+    S.busy=false;info('');render();
+    if(!checkEnd(me,k,null))queueEval(S.ply);else render();
+  },700);
+}
+
+// ================== ГОДЖО: РАСШИРЕНИЕ ТЕРРИТОРИИ ==================
+function thaw(c){for(const p of S.b)if(p&&p.c===c&&p.frozen>0)p.frozen--}
+function domainSquares(){
+  const k=kSq(S.b,S.turn),kr=k>>3,kf=k&7,out=[];
+  for(let i=0;i<64;i++)if(Math.max(Math.abs((i>>3)-kr),Math.abs((i&7)-kf))<=GOJO_RANGE)out.push(i);
+  return out;
+}
+function gojoBtn(c,my){
+  const n=S.gj[c];
+  return `<button class="power gojo ${my?'':'idle'}" ${!my||S.busy||S.mode||n<=0?'disabled':''} onclick="net('activateDomain')" title="Безграничная Пустота: вражеские фигуры в квадрате 5×5 вокруг короля замирают на ${GOJO_TURNS} хода. Тратит ход.">∞ ТЕРРИТОРИЯ ×${n}</button>`;
+}
+function activateDomain(){
+  if(S.over||S.busy||S.mode||S.gj[S.turn]<=0)return;
+  const me=S.turn,g=S.gid,k=kSq(S.b,me),sq=domainSquares();
+  const victims=sq.filter(i=>S.b[i]&&S.b[i].c!==me&&S.b[i].t!=='k');
+  if(!victims.length){info('В квадрате 5×5 вокруг короля нет вражеских фигур');return}
+  S.gj[me]--;S.busy=true;S.domain=true;S.domainSq=sq;S.sel=-1;S.moves=[];
+  const[kx,ky]=center(k),v=document.querySelector('#void');
+  v.style.setProperty('--vx',kx+'px');v.style.setProperty('--vy',ky+'px');v.className='';v.style.display='block';
+  render();info('Расширение территории…');
+  banner('領域展開','b-void',2600);playDomain();boom(.5);
+  const wait=Math.max(2600,domainOK&&soundOn?domainAudio.duration*1000:0);
+  // всё время, пока звучит голос: искры поднимаются с клеток территории, ходить нельзя
+  const sparks=setInterval(()=>{
+    if(S.gid!==g||!S.domain){clearInterval(sparks);return}
+    for(let n=0;n<3;n++){const i=sq[Math.floor(Math.random()*sq.length)],[x,y]=center(i);
+      burst(x+(Math.random()-.5)*30,y+(Math.random()-.5)*30,2,['#ffffff','#7fb8ff','#a98bff'],{speed:1.5,size:3,gravity:-.04})}
+  },90);
+  setTimeout(()=>{if(S.gid===g&&S.domain)banner('無量空処','b-void',2200)},wait*.3);
+  setTimeout(()=>{
+    if(S.gid!==g)return;
+    banner('Безграничная Пустота','b-void b-void2',2200);chime();
+    for(const i of victims){S.b[i].frozen=GOJO_TURNS;const[x,y]=center(i);burst(x,y,40,['#ffffff','#7fb8ff','#a98bff'],{speed:5,size:4,gravity:0})}
+    render();
+  },wait*.5);
+  setTimeout(()=>{
+    if(S.gid!==g)return;
+    v.className='out';setTimeout(()=>{if(v.className==='out')v.style.display='none'},800);
+    S.domain=false;S.busy=false;
+    thaw(me);S.ep=-1;S.half++;if(me==='b')S.full++;
+    S.turn=opp(me);S.last=null;S.ply++;
+    S.mv[S.ply]={uci:'',to:k,mover:me,sac:null,power:true};
+    info(`${victims.length} фигур(ы) застыли в Пустоте на ${GOJO_TURNS} хода`);render();
+    if(!checkEnd(me,k,null))queueEval(S.ply);else render();
+  },wait);
+}
+
+// ================== ИТАЧИ: ЦУКУЁМИ ==================
+// Ход вражеской фигурой «за соперника»: по её правилам ходьбы, на пустую клетку или съедая фигуру своего же цвета (не короля).
+// Нельзя ходом, после которого твой король под шахом.
+function tsukuMoves(sq){
+  const b=S.b,p=b[sq],r=sq>>3,f=sq&7,me=S.turn,out=[];
+  const can=to=>{const t=b[to];return !t||(t.c===p.c&&t.t!=='k')};
+  const add=to=>{const m={from:sq,to,flag:(p.t==='p'&&((to>>3)===0||(to>>3)===7))?'promo':null,promo:'q'};
+    const{nb}=exec(b,m);if(!attacked(nb,kSq(nb,me),opp(me)))out.push(m)};
+  if(p.t==='p'){
+    const d=p.c==='w'?-1:1,start=p.c==='w'?6:1;
+    if(ok(r+d,f)&&!b[(r+d)*8+f]){add((r+d)*8+f);if(r===start&&!b[(r+2*d)*8+f])add((r+2*d)*8+f)}
+    for(const df of[-1,1]){if(!ok(r+d,f+df))continue;const to=(r+d)*8+f+df,t=b[to];if(t&&t.c===p.c&&t.t!=='k')add(to)}
+  }else if(p.t==='n'){for(const[dr,df]of KN){if(ok(r+dr,f+df)){const to=(r+dr)*8+f+df;if(can(to))add(to)}}}
+  else{
+    const dirs=p.t==='r'?RD:p.t==='b'?BD:RD.concat(BD);
+    for(const[dr,df]of dirs){let rr=r+dr,ff=f+df;
+      while(ok(rr,ff)){const to=rr*8+ff;if(b[to]){if(can(to))add(to);break}add(to);rr+=dr;ff+=df}}
+  }
+  return out;
+}
+// Итачи смотрит глазами короля: по 8 линиям (вертикали, горизонтали, диагонали) берётся первая фигура на пути.
+// Если первой стоит своя фигура — взгляд закрыт. Под контроль — только вражеская (не король), у которой есть ход.
+function itachiTargets(){
+  const me=S.turn,k=kSq(S.b,me),r=k>>3,f=k&7,out=[];
+  for(const[dr,df]of RD.concat(BD)){let rr=r+dr,ff=f+df;
+    while(ok(rr,ff)){const i=rr*8+ff,p=S.b[i];
+      if(p){if(p.c!==me&&p.t!=='k'&&tsukuMoves(i).length)out.push(i);break}
+      rr+=dr;ff+=df}}
+  return out;
+}
+function itachiBtn(c,my){
+  const n=S.ts[c],active=my&&S.mode==='tsuku';
+  const label=active?'✖ Отмена':`👁 ЦУКУЁМИ ×${n}`;
+  return `<button class="power itachi ${my?'':'idle'} ${active?'on':''}" ${!my||S.busy||(S.mode&&!active)||(!active&&n<=0)?'disabled':''} onclick="net('toggleTsuku')" title="Возьми под контроль вражескую фигуру и сделай ею ход за соперника. Тратит ход.">${label}</button>`;
+}
+function sharingan(ms=2400){
+  const el=document.createElement('div');el.className='sharingan';el.style.animationDuration=ms+'ms';
+  // Мангекё Шаринган Итачи: три изогнутых чёрных лезвия от центра к краю, красный зрачок в центре
+  const blade='<path d="M34 50 C33 26 41 10 58 3.5 C50 16 48 31 63 41 Z" fill="#000"/>';
+  el.innerHTML=`<svg viewBox="0 0 100 100"><defs><radialGradient id="shg" cx="50%" cy="50%" r="50%">
+    <stop offset="0" stop-color="#9e0000"/><stop offset=".55" stop-color="#c40000"/><stop offset="1" stop-color="#980000"/></radialGradient></defs>
+    <circle cx="50" cy="50" r="48" fill="url(#shg)" stroke="#000" stroke-width="3.4"/>
+    ${[0,120,240].map(a=>`<g transform="rotate(${a} 50 50)">${blade}</g>`).join('')}
+    <circle cx="50" cy="50" r="16" fill="#000"/><circle cx="50" cy="50" r="6.7" fill="#a00000"/></svg>`;
+  document.body.append(el);setTimeout(()=>el.remove(),ms);
+}
+function toggleTsuku(){
+  if(S.over||S.busy)return;
+  const me=S.turn,moon=document.querySelector('#moon');
+  if(S.mode==='tsuku'){   // отмена — способность возвращается
+    S.mode=null;S.ts[me]++;S.tsPiece=-1;S.sel=-1;S.moves=[];S.zaT=[];info('');
+    moon.className='out';setTimeout(()=>{if(moon.className==='out')moon.style.display='none'},700);render();return;
+  }
+  if(S.mode||S.ts[me]<=0)return;
+  const targets=itachiTargets();
+  if(!targets.length){info('Король не видит ни одной вражеской фигуры: по прямым и диагоналям от него сначала стоят свои фигуры или пусто');return}
+  const g=S.gid;
+  S.mode='tsuku';S.ts[me]--;S.zaT=targets;S.tsPiece=-1;S.sel=-1;S.moves=[];S.busy=true;
+  moon.className='';moon.style.display='block';
+  const wait=Math.max(2200,tsukuOK&&soundOn?tsukuAudio.duration*1000:0);   // Шаринган крутится, пока звучит голос
+  sharingan(wait);banner('月読','b-tsuku',wait);playTsuku();shake();
+  info('Цукуёми…');render();
+  setTimeout(()=>{if(S.gid!==g)return;S.busy=false;info('Выбери вражескую фигуру под контроль (красные)');render()},wait);
+}
+function tsukuMove(to,from){
+  if(from!==undefined&&from>=0){S.tsPiece=from;S.moves=tsukuMoves(from)}
+  const me=S.turn,g=S.gid,m=S.moves.find(x=>x.to===to),{nb,cap}=exec(S.b,m);
+  S.b=nb;if(cap)S.caps[me].push(cap);
+  for(const[sq,kk]of[[63,'wK'],[56,'wQ'],[7,'bK'],[0,'bQ']])if(m.from===sq||m.to===sq)S.cr[kk]=0;
+  S.ep=-1;S.half=0;if(me==='b')S.full++;
+  S.last={from:m.from,to};S.mode=null;S.tsPiece=-1;S.sel=-1;S.moves=[];S.zaT=[];
+  thaw(me);S.turn=opp(me);S.ply++;
+  S.mv[S.ply]={uci:'',to,mover:me,sac:null,power:true};
+  const moon=document.querySelector('#moon');moon.className='out';setTimeout(()=>{if(moon.className==='out')moon.style.display='none'},700);
+  render();
+  const[x,y]=center(to);
+  if(cap){thud(true);boom(.6);shake(true);if(cap.t==='q')playClip(queenAudio);burst(x,y,90,['#ff0000','#300000','#000','#fff'],{speed:9,size:5})}
+  else{thud(false);burst(x,y,30,['#ff0000','#000'],{speed:5,size:4})}
+  info('');
+  if(!checkEnd(me,to,null))queueEval(S.ply);else render();
+}
+
+// ================== КОМПЬЮТЕР ==================
+// Каждые 300 мс проверяем: если ход компьютера и ничего не анимируется — он думает.
+// Способности: ZA WARUDO — ножи в ладью/ферзя рядом; Годжо — если в территории 3+ фигуры или ферзь;
+// Итачи — если взглядом можно заставить фигуру съесть свою же фигуру ценой 3+.
+function aiTick(){
+  if(!S||!S.ai||S.over||S.turn!==S.ai||S.busy)return;
+  const me=S.ai;
+  // способности, начатые раньше, доводим до конца
+  if(S.mode==='za'){const t=zaKnifeTargets().sort((a,b)=>VAL[S.b[b].t]-VAL[S.b[a].t]);if(t.length)knifeThrow(t[0]);else toggleZa();return}
+  if(S.mode==='tsuku'){const m=bestTsuku();S.tsPiece=m.from;S.sel=m.from;S.moves=tsukuMoves(m.from);tsukuMove(m.to);return}
+  if(S.aiBusy||S.aiPly===S.ply)return;
+  S.aiPly=S.ply;
+  if(S.ab[me]==='zawarudo'&&S.za[me]>0&&zaKnifeTargets().some(i=>VAL[S.b[i].t]>=5)){toggleZa();return}
+  if(S.ab[me]==='gojo'&&S.gj[me]>0){const v=domainSquares().filter(i=>S.b[i]&&S.b[i].c!==me&&S.b[i].t!=='k');
+    if(v.length>=3||v.some(i=>S.b[i].t==='q')){activateDomain();return}}
+  if(S.ab[me]==='itachi'&&S.ts[me]>0){const m=bestTsuku();if(m&&m.gain>=3){toggleTsuku();return}}
+  S.aiBusy=true;
+  if(SF.ready){SF.queue.unshift({ai:true,ply:S.ply,fen:fen(),gid:S.gid,score:0});if(!SF.cur)nextJob()}
+  else setTimeout(()=>aiPlay(null,S.ply),500);
+}
+function bestTsuku(){
+  let best=null;
+  for(const i of itachiTargets())for(const m of tsukuMoves(i)){const t=S.b[m.to],gain=t?VAL[t.t]:0;if(!best||gain>best.gain)best={...m,gain}}
+  return best;
+}
+function aiPlay(uci,ply){
+  S.aiBusy=false;
+  if(S.ply!==ply||S.turn!==S.ai||S.over)return;
+  const all=allLegal(S);if(!all.length)return;
+  let m=uci&&all.find(x=>sqName(x.from)+sqName(x.to)===uci.slice(0,4));
+  if(m&&m.flag==='promo')m={...m,promo:uci[4]||'q'};
+  if(!m){ // Stockfish не знает про заморозку — берём лучшее взятие или случайный ход
+    all.sort((a,b)=>(S.b[b.to]?VAL[S.b[b.to].t]:0)-(S.b[a.to]?VAL[S.b[a.to].t]:0)+Math.random()-.5);m=all[0]}
+  doMove(m);
+}
+setInterval(aiTick,300);
+
+// ================== ОТРИСОВКА ==================
+function render(){
+  boardEl.innerHTML='';
+  const ks=kSq(S.b,S.turn),chk=attacked(S.b,ks,opp(S.turn))?ks:-1,now=Date.now();
+  for(let v=0;v<64;v++){
+    const i=S.flip?63-v:v,r=i>>3,f=i&7,p=S.b[i],d=document.createElement('div');
+    d.className='sq '+((r+f)%2?'d':'l');d.dataset.i=i;
+    if(S.last&&(i===S.last.from||i===S.last.to))d.classList.add('last');
+    if(i===S.sel)d.classList.add('sel');
+    if(i===chk)d.classList.add('chk');
+    if(S.mode==='za'&&S.zaT.includes(i))d.classList.add('zt');
+    if(S.mode==='tsuku'&&!S.busy&&S.tsPiece<0&&S.zaT.includes(i))d.classList.add('zt');
+    const mv=S.moves.find(m=>m.to===i);if(mv)d.classList.add(p||mv.flag==='ep'?'cap':'mv');
+    if(v%8===0)d.insertAdjacentHTML('beforeend',`<span class="coord r">${8-r}</span>`);
+    if(v>=56)d.insertAdjacentHTML('beforeend',`<span class="coord f">${'abcdefgh'[f]}</span>`);
+    if(p)d.insertAdjacentHTML('beforeend',`<img src="${img(p.c,p.t)}" class="${S.drag&&S.drag.from===i?'ghosted':''} ${p.frozen>0?'frozen':''}">`);
+    if(p&&p.frozen>0)d.insertAdjacentHTML('beforeend',`<span class="fz">∞${p.frozen}</span>`);
+    if(S.domain&&S.domainSq&&S.domainSq.includes(i))d.classList.add('dz');
+    if(S.domain&&p&&p.t==='k'&&p.c===S.turn)d.classList.add('gk');
+    const bg=S.badges[i];
+    if(bg&&bg.until>now&&p)d.insertAdjacentHTML('beforeend',`<span class="badge" style="background:${bg.col}">${bg.txt}</span>`);
+    boardEl.append(d);
+  }
+  const mat=c=>S.caps[c].reduce((s,p)=>s+VAL[p.t],0),diff=mat('w')-mat('b');
+  const bar=c=>{
+    const sorted=[...S.caps[c]].sort((a,b)=>VAL[b.t]-VAL[a.t]);
+    const adv=(c==='w'?diff:-diff);
+    const my=c===S.turn&&!S.over&&c!==S.ai&&(!S.net||c===S.me),n=S.za[c];
+    const active=my&&S.mode==='za';
+    const label=!active?`⏱ ZA WARUDO ×${n}`:(S.zaLeft===ZA_MOVES?'✖ Отмена':`▶ Время, вперёд! (${S.zaLeft})`);
+    const btn=S.ab[c]==='itachi'?itachiBtn(c,my):S.ab[c]==='gojo'?gojoBtn(c,my):S.ab[c]!=='zawarudo'?'':`<button class="power ${my?'':'idle'} ${active?'on':''}" ${!my||S.busy||(!active&&n<=0)?'disabled':''} onclick="net('toggleZa')" title="Останови время: король ходит ${ZA_MOVES} раза подряд и ест что угодно, или мечет ножи (красные кольца) в фигуру в пределах ${ZA_RANGE} клеток. Тратит ход.">${label}</button>`;
+    return `<span class="name">${c==='w'?'Белые':'Чёрные'}</span><span class="caps">${sorted.map(p=>`<img src="${img(p.c,p.t)}">`).join('')}</span>${adv>0?`<span class="adv">+${adv}</span>`:''}${btn}`;
+  };
+  const top=S.flip?'w':'b',bot=opp(top);
+  const bt=document.querySelector('#barTop'),bb=document.querySelector('#barBot');
+  bt.innerHTML=bar(top);bb.innerHTML=bar(bot);
+  document.querySelector('#game').classList.toggle('stopped',S.mode==='za'||(S.busy&&!S.domain));
+  document.querySelector('#game').classList.toggle('domain',S.domain);
+  document.querySelector('#game').classList.toggle('tsuku',S.mode==='tsuku');
+  bt.classList.toggle('turn',S.turn===top&&!S.over);bb.classList.toggle('turn',S.turn===bot&&!S.over);
+}
+function info(t){document.querySelector('#info').textContent=t}
+
+// ================== ЭФФЕКТЫ ==================
+function center(i){const el=boardEl.querySelector(`[data-i="${i}"]`);if(!el)return[innerWidth/2,innerHeight/2];
+  const r=el.getBoundingClientRect();return[r.left+r.width/2,r.top+r.height/2]}
+function banner(text,cls,ms=2000){const el=document.createElement('div');el.className='banner '+cls;el.textContent=text;
+  el.style.animationDuration=ms+'ms';document.body.append(el);setTimeout(()=>el.remove(),ms)}
+function flash(c){const el=document.createElement('div');el.className='flash';el.style.background=`radial-gradient(circle,${c}aa,transparent 70%)`;
+  document.body.append(el);setTimeout(()=>el.remove(),700)}
+function shake(big){boardEl.classList.remove('shake','bigshake');void boardEl.offsetWidth;boardEl.classList.add(big?'bigshake':'shake')}
+function badge(i,txt,col){S.badges[i]={txt,col,until:Date.now()+3000};render();setTimeout(render,3050)}
+
+const cv=document.querySelector('#fx'),cx=cv.getContext('2d');let parts=[];
+function resize(){cv.width=innerWidth;cv.height=innerHeight}addEventListener('resize',resize);resize();
+function burst(x,y,n,cols,o={}){
+  for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,s=Math.random()*(o.speed||8);
+    parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:1,decay:.008+Math.random()*.018,size:(o.size||5)*(.5+Math.random()),
+      col:cols[i%cols.length],g:o.gravity??.15,shape:o.shape||'dot',rot:Math.random()*6})}
+}
+function confetti(){const cols=['#ff2d2d','#ffd54a','#5ff0ff','#7dff00','#b388ff','#fff'];
+  for(let i=0;i<250;i++)parts.push({x:Math.random()*innerWidth,y:-20-Math.random()*300,vx:(Math.random()-.5)*3,vy:2+Math.random()*4,
+    life:1,decay:.003+Math.random()*.004,size:6+Math.random()*6,col:cols[i%cols.length],g:.04,shape:'rect',rot:Math.random()*6})}
+(function loop(){
+  cx.clearRect(0,0,cv.width,cv.height);parts=parts.filter(p=>p.life>0);
+  for(const p of parts){p.x+=p.vx;p.y+=p.vy;p.vy+=p.g;p.vx*=.985;p.life-=p.decay;p.rot+=.1;
+    cx.globalAlpha=Math.max(0,p.life);cx.fillStyle=p.col;cx.save();cx.translate(p.x,p.y);cx.rotate(p.rot);
+    if(p.shape==='diamond'){cx.beginPath();cx.moveTo(0,-p.size);cx.lineTo(p.size*.6,0);cx.lineTo(0,p.size);cx.lineTo(-p.size*.6,0);cx.fill()}
+    else if(p.shape==='rect')cx.fillRect(-p.size/2,-p.size/4,p.size,p.size/2);
+    else{cx.beginPath();cx.arc(0,0,p.size*p.life+1,0,7);cx.fill()}
+    cx.restore()}
+  cx.globalAlpha=1;drawKnives();requestAnimationFrame(loop);
+})();
+
+// Видео в конце партии: сначала победителю (win.mp4), потом проигравшему (lose.mp4)
+// (за одним экраном видят оба; в онлайне каждый увидит только своё)
+let endQueue=[];
+const cname=c=>c==='w'?'Белые':'Чёрные';
+function showEnd(winner){
+  endQueue=[{src:'win.mp4',t:cname(winner)+' победили 🏆',col:'#ffd54a'},
+            {src:'lose.mp4',t:cname(opp(winner))+' проиграли 💀',col:'#ff4b4b'}];
+  if(S.net)endQueue=winner===S.me?[{src:'win.mp4',t:'Ты победил 🏆',col:'#ffd54a'}]:[{src:'lose.mp4',t:'Ты проиграл 💀',col:'#ff4b4b'}];
+  else if(S.ai)endQueue=winner===S.ai?[{src:'lose.mp4',t:'Ты проиграл компьютеру 💀',col:'#ff4b4b'}]:[{src:'win.mp4',t:'Ты победил компьютер 🏆',col:'#ffd54a'}];
+  nextEnd();
+}
+function nextEnd(){
+  const box=document.querySelector('#lose'),v=box.querySelector('video'),it=endQueue.shift();
+  if(!it){hideEnd();return}
+  const t=box.querySelector('.t');t.textContent=it.t;t.style.color=it.col;t.style.textShadow=`0 0 20px ${it.col}`;
+  box.querySelector('button').textContent=endQueue.length?'Дальше':'Закрыть';
+  box.style.display='flex';v.src=it.src;v.currentTime=0;v.muted=!soundOn;v.play().catch(()=>{});
+  v.onended=nextEnd;
+}
+function hideEnd(){endQueue=[];const box=document.querySelector('#lose');box.querySelector('video').pause();box.style.display='none'}
+
+// ================== ЗВУК ==================
+let AC;const ac=()=>AC||(AC=new(window.AudioContext||window.webkitAudioContext)());
+function toggleSound(){soundOn=!soundOn;document.querySelector('#sndBtn').textContent=soundOn?'Звук: вкл':'Звук: выкл';if(!soundOn)sacAudio.pause()}
+function tone(f,d,type='sine',v=.2,delay=0){if(!soundOn)return;const a=ac(),o=a.createOscillator(),g=a.createGain(),t=a.currentTime+delay;
+  o.type=type;o.frequency.value=f;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(a.destination);o.start(t);o.stop(t+d)}
+function noise(dur,freq,v,delay=0){if(!soundOn)return;const a=ac(),len=Math.floor(a.sampleRate*dur),buf=a.createBuffer(1,len,a.sampleRate),d=buf.getChannelData(0);
+  for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,3);
+  const s=a.createBufferSource(),lp=a.createBiquadFilter(),g=a.createGain();s.buffer=buf;lp.type='lowpass';lp.frequency.value=freq;g.gain.value=v;
+  s.connect(lp).connect(g).connect(a.destination);s.start(a.currentTime+delay)}
+// Звук хода из move.mp3 (через WebAudio, чтобы быстрые ходы не обрывали друг друга)
+let moveBuf=null;
+fetch('move.mp3').then(r=>r.arrayBuffer()).then(b=>ac().decodeAudioData(b)).then(d=>moveBuf=d).catch(()=>{});
+function thud(capture,times=1){
+  for(let i=0;i<times;i++){
+    if(moveBuf&&soundOn){const a=ac(),s=a.createBufferSource();s.buffer=moveBuf;s.connect(a.destination);s.start(a.currentTime+i*.09);continue}
+    noise(.09,capture?1400:2200,capture?.9:.6,i*.09);tone(capture?140:200,.08,'sine',.25,i*.09)}
+}
+function boom(v=.6){noise(.8,500,v);tone(60,.5,'sine',v*.6)}
+function chime(){[880,1109,1319,1760].forEach((f,i)=>tone(f,.5,'sine',.13,i*.08))}
+function fanfare(){[523,659,784,1047,784,1047].forEach((f,i)=>tone(f,.35,'sawtooth',.07,.3+i*.14))}
+const sacAudio=new Audio(SAC_SOUND);sacAudio.preload='auto';let sacOK=false;
+sacAudio.addEventListener('canplaythrough',()=>sacOK=true);sacAudio.addEventListener('error',()=>sacOK=false);
+sacAudio.addEventListener('timeupdate',()=>{if(SAC_CLIP.end&&sacAudio.currentTime>=SAC_CLIP.end)sacAudio.pause()});
+// Голос «ZA WARUDO!»: если положить zawarudo.mp3 рядом с игрой — будет он, иначе синтезатор
+const zaAudio=new Audio('zawarudo.mp3');zaAudio.preload='auto';let zaOK=false;
+zaAudio.addEventListener('canplaythrough',()=>zaOK=true);
+function playZa(){if(!soundOn)return;if(zaOK)playClip(zaAudio);}
+addEventListener('keydown',e=>{if(e.key==='Escape'&&S.mode==='za'&&S.zaLeft===ZA_MOVES)net('toggleZa')});
+// «MUDA MUDA MUDA» — пока летят ножи
+const mudaAudio=new Audio('muda.mp3');mudaAudio.preload='auto';let mudaOK=false;
+mudaAudio.addEventListener('canplaythrough',()=>mudaOK=true);
+function playMuda(){if(!soundOn)return;if(mudaOK)playClip(mudaAudio);}
+// Голос Годжо: если положить domain.mp3 рядом с игрой — будет он, иначе синтезатор
+const domainAudio=new Audio('domain.mp3');domainAudio.preload='auto';let domainOK=false;
+domainAudio.addEventListener('canplaythrough',()=>domainOK=true);
+function playDomain(){if(!soundOn)return;if(domainOK)playClip(domainAudio);}
+// Голос Итачи: если положить tsukuyomi.mp3 рядом с игрой — будет он, иначе синтезатор
+const tsukuAudio=new Audio('tsukuyomi.mp3');tsukuAudio.preload='auto';let tsukuOK=false;
+tsukuAudio.addEventListener('canplaythrough',()=>tsukuOK=true);
+function playTsuku(){if(!soundOn)return;if(tsukuOK)playClip(tsukuAudio);}
+// Голос «the queen» — когда едят ферзя или жертвуют ферзя
+const queenAudio=new Audio('queen.mp3');queenAudio.preload='auto';
+function playClip(a){if(!soundOn)return;a.currentTime=0;a.play().catch(()=>{})}
+function playSac(type){
+  if(!soundOn)return;
+  if(type==='q'){sacAudio.pause();playClip(queenAudio);return}
+  if(sacOK){sacAudio.currentTime=SAC_CLIP.start;sacAudio.play().catch(()=>{})}
+}
+
+info('Загружаю Stockfish…');
+newGame();
+openPick();
+initSF();
+</script>
+</body>
+</html>
