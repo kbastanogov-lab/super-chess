@@ -172,7 +172,6 @@ const ITACHI_MOVES=2;                    // Цукуёми: сколько хо�
 const RONALDO_BOUNCES=2;                 // Роналду: сколько фигур оглушает рикошет
 const RONALDO_RANGE=3;
 const RONALDO_STUN=2;                    // на сколько ходов оглушает рикошет                   // рикошет долетает до фигур в пределах 3 клеток                      // сколько своих ходов замороженные фигуры пропускают
-const ZA_RANGE=3;                        // ножи долетают до фигур в пределах 3 клеток от короля
 const MUDA_DELAY=3500;                   // сколько мс звучит MUDA до того, как полетят ножи
 const ZA_MOVES=3;                        // сколько ходов королём подряд, пока время стоит                       // позиция уже полностью выиграна (+4) — бриллианта не будет
 
@@ -276,7 +275,7 @@ function fen(){
 
 // ================== СПОСОБНОСТИ ==================
 const ABILITIES={
-  zawarudo:{icon:'⏱',name:'ZA WARUDO — Дио Брандо',desc:`Останови время: король ходит до ${3} раз подряд и ест что угодно, или мечет ножи в фигуру в пределах 3 клеток. Один раз за партию.`},
+  zawarudo:{icon:'⏱',name:'ZA WARUDO — Дио Брандо',desc:`Останови время: король ходит до ${3} раз подряд и ест что угодно, или мечет ножи во вражескую фигуру, которую видит по прямой или диагонали (свои фигуры закрывают обзор). Один раз за партию.`},
   gojo:{icon:'∞',name:'Расширение территории — Годжо Сатору',desc:'Безграничная Пустота: все вражеские фигуры в квадрате 5×5 вокруг твоего короля замирают на 3 хода. Тратит ход. Один раз за партию.'},
   itachi:{icon:'👁',name:'Цукуёми — Итачи Учиха',desc:'Шаринган: король смотрит по прямым и диагоналям — первую вражескую фигуру, которую он видит (не короля), бери под контроль и сделай ею ход за соперника, например съешь ею его же фигуру. Так можно сделать 2 хода подряд (двумя фигурами или одной). Тратит ход. Один раз за партию.'},
   ronaldo:{icon:'⚽',name:'Пушка — Криштиану Роналду',desc:'Король бьёт пушечным ударом: первая вражеская фигура, которую он видит по прямым и диагоналям (не король), погибает, даже защищённая. Мяч рикошетит в 2 ближайшие вражеские фигуры и оглушает их на 2 хода. Тратит ход. Один раз за партию.'},
@@ -623,18 +622,10 @@ function zaStep(to){
   info(`Время стоит… ещё ходов королём: ${S.zaLeft}. «Время, вперёд!» — закончить раньше`);
   render();
 }
-// Ножи: любая вражеская фигура (кроме короля) в пределах ZA_RANGE клеток от короля, даже защищённая.
+// Ножи летят только туда, куда король видит: по прямым и диагоналям на любое расстояние,
+// до первой фигуры на линии. Своя фигура закрывает обзор (рентгена нет). Цель — вражеская фигура (не король), даже защищённая.
 // Бросок ножей завершает остановку времени.
-function zaKnifeTargets(){
-  const me=S.turn,k=kSq(S.b,me),kr=k>>3,kf=k&7,out=[];
-  for(let i=0;i<64;i++){
-    const p=S.b[i];if(!p||p.c===me||p.t==='k')continue;
-    if(Math.max(Math.abs((i>>3)-kr),Math.abs((i&7)-kf))>ZA_RANGE)continue;
-    const nb=S.b.slice();nb[i]=null;
-    if(!attacked(nb,k,opp(me)))out.push(i);
-  }
-  return out;
-}
+function zaKnifeTargets(){return ronaldoTargets()}
 function knifeThrow(target){
   const g=S.gid,me=S.turn,k=kSq(S.b,me);
   S.busy=true;S.sel=-1;S.moves=[];S.zaT=[];render();
@@ -979,7 +970,7 @@ function render(){
     const my=c===S.turn&&!S.over&&c!==S.ai&&(!S.net||c===S.me),n=S.za[c];
     const active=my&&S.mode==='za';
     const label=!active?`⏱ ZA WARUDO ×${n}`:(S.zaLeft===ZA_MOVES?'✖ Отмена':`▶ Время, вперёд! (${S.zaLeft})`);
-    const btn=S.ab[c]==='ronaldo'?ronaldoBtn(c,my):S.ab[c]==='itachi'?itachiBtn(c,my):S.ab[c]==='gojo'?gojoBtn(c,my):S.ab[c]!=='zawarudo'?'':`<button class="power ${my?'':'idle'} ${active?'on':''}" ${!my||S.busy||(!active&&n<=0)?'disabled':''} onclick="net('toggleZa')" title="Останови время: король ходит ${ZA_MOVES} раза подряд и ест что угодно, или мечет ножи (красные кольца) в фигуру в пределах ${ZA_RANGE} клеток. Тратит ход.">${label}</button>`;
+    const btn=S.ab[c]==='ronaldo'?ronaldoBtn(c,my):S.ab[c]==='itachi'?itachiBtn(c,my):S.ab[c]==='gojo'?gojoBtn(c,my):S.ab[c]!=='zawarudo'?'':`<button class="power ${my?'':'idle'} ${active?'on':''}" ${!my||S.busy||(!active&&n<=0)?'disabled':''} onclick="net('toggleZa')" title="Останови время: король ходит ${ZA_MOVES} раза подряд и ест что угодно, или мечет ножи (красные кольца) в вражескую фигуру, которую видит король. Тратит ход.">${label}</button>`;
     return `<span class="name">${c==='w'?'Белые':'Чёрные'}</span><span class="caps">${sorted.map(p=>`<img src="${img(p.c,p.t)}">`).join('')}</span>${adv>0?`<span class="adv">+${adv}</span>`:''}${btn}`;
   };
   const top=S.flip?'w':'b',bot=opp(top);
