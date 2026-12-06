@@ -49,6 +49,11 @@ body{margin:0;min-height:100vh;background:#262421;color:#ddd;font-family:system-
 .b-small{font-size:min(7vw,44px);color:#fff;text-shadow:0 0 14px #000,0 0 24px #000}
 .flash{position:fixed;inset:0;z-index:55;pointer-events:none;animation:fl .7s forwards}
 @keyframes fl{from{opacity:.75}to{opacity:0}}
+#draw{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:78;display:none;flex-direction:column;align-items:center;gap:14px;
+  background:#2b2926;border:2px solid #7fa650;border-radius:14px;padding:22px 28px;box-shadow:0 10px 40px #000}
+#draw .t{color:#fff;font-size:18px;font-weight:700;text-align:center}
+#draw button{padding:9px 16px;margin:0 6px;border-radius:8px;border:none;background:#3c3a37;color:#ddd;cursor:pointer;font-size:14px}
+#draw button:first-child{background:#7fa650;color:#fff}
 #lose{position:fixed;inset:0;background:#000d;display:none;flex-direction:column;align-items:center;justify-content:center;z-index:80;gap:12px}
 #lose .t{font:900 min(8vw,48px) system-ui;color:#ff4b4b;text-shadow:0 0 20px #f00}
 #lose video{max-width:90vw;max-height:70vh;border-radius:10px;box-shadow:0 0 40px #f008}
@@ -143,6 +148,7 @@ body{margin:0;min-height:100vh;background:#262421;color:#ddd;font-family:system-
 </div>
 <div id="controls">
   <button onclick="newGameBtn()">Новая игра</button>
+  <button onclick="offerDraw()">🤝 Предложить ничью</button>
   <button onclick="S.flip=!S.flip;render()">Перевернуть доску</button>
   <button id="sndBtn" onclick="toggleSound()">Звук: вкл</button>
 </div>
@@ -153,6 +159,7 @@ body{margin:0;min-height:100vh;background:#262421;color:#ddd;font-family:system-
 <div id="void"></div>
 <div id="moon"></div>
 <div id="pick"><div class="box"><h2>Новая партия</h2><div class="opts"></div><h2 style="font-size:17px;margin-top:14px">Выберите способность</h2><div class="cols"></div><button class="go" onclick="startPicked()">Начать партию</button></div></div>
+<div id="draw"><div class="t"></div><div><button onclick="answerDraw(true)">🤝 Согласиться</button><button onclick="answerDraw(false)">✖ Отказаться</button></div></div>
 <div id="lose"><div class="t"></div><video src="lose.mp4" playsinline preload="auto"></video><button onclick="nextEnd()">Закрыть</button></div>
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
@@ -361,6 +368,9 @@ function onNet(d){
   else if(d.t==='start'){NET.color=d.color;NET.myAb=d.myAb;NET.friendAb=d.friendAb;beginOnline()}
   else if(d.t==='restart'){NET.color=opp(NET.color);beginOnline()}
   else if(d.t==='act'){NET.inbox.push(d)}
+  else if(d.t==='drawOffer'){if(!S.over)showDrawOffer('Соперник предлагает ничью. Согласен?')}
+  else if(d.t==='drawAccept'){declareDraw('по соглашению')}
+  else if(d.t==='drawDecline'){info('Соперник отказался от ничьей')}
 }
 function beginOnline(){
   chosen.opp='online';chosen[NET.color]=NET.myAb;chosen[opp(NET.color)]=NET.friendAb;
@@ -394,6 +404,7 @@ function newGame(){
      net:chosen.opp==='online'&&!!NET.conn,me:chosen.opp==='online'?NET.color:null};
   if(S.net)S.flip=S.me==='b';
   if(chosen.opp==='ai')S.flip=chosen.human==='b';
+  S.rep={};countRepetition();hideDrawOffer();
   queueEval(0);
   render();
 }
@@ -434,7 +445,45 @@ function checkEnd(mover,to,sac){
     }else{banner('ПАТ','b-small');info('Пат — ничья')}
     return true;
   }
+  if(countRepetition()>=3){declareDraw('троекратное повторение позиции');return true}
   return false;
+}
+// Позиция для повторений: фигуры, чей ход, рокировки, взятие на проходе (и заморозки — иначе это другая позиция)
+function posKey(){
+  return S.b.map(p=>p?(p.c+p.t+(p.frozen>0?'*'+p.frozen:'')):'.').join('')+S.turn+JSON.stringify(S.cr)+S.ep;
+}
+function countRepetition(){const k=posKey();S.rep[k]=(S.rep[k]||0)+1;return S.rep[k]}
+function declareDraw(reason){
+  if(S.over)return;
+  S.over=true;S.mode=null;S.sel=-1;S.moves=[];hideDrawOffer();
+  banner('НИЧЬЯ 🤝','b-small',2500);chime();
+  info('Ничья: '+reason);render();
+}
+
+// ---- предложение ничьей ----
+function offerDraw(){
+  if(!S||S.over||S.busy)return;
+  if(S.ai){   // компьютер соглашается, если по оценке Stockfish у него не больше +0.5
+    const e=S.evals[S.ply];
+    if(!e){info('Компьютер ещё думает над позицией, попробуй через секунду');return}
+    const aiScore=S.turn===S.ai?e.score:-e.score;
+    if(aiScore<=50)declareDraw('компьютер согласился');
+    else info('🤖 Компьютер отказался от ничьей — он считает, что у него лучше');
+    return;
+  }
+  if(S.net){
+    if(!NET.conn||!NET.conn.open)return;
+    NET.conn.send({t:'drawOffer'});info('Ты предложил ничью, ждём ответа…');return;
+  }
+  // за одним экраном: спрашиваем того, кто сейчас не ходит
+  showDrawOffer(`${cname(S.turn)} предлагают ничью. ${cname(opp(S.turn))}, согласны?`);
+}
+function showDrawOffer(text){const b=document.querySelector('#draw');b.querySelector('.t').textContent=text;b.style.display='flex'}
+function hideDrawOffer(){const b=document.querySelector('#draw');if(b)b.style.display='none'}
+function answerDraw(yes){
+  hideDrawOffer();
+  if(S.net&&NET.conn&&NET.conn.open)NET.conn.send({t:yes?'drawAccept':'drawDecline'});
+  if(yes)declareDraw('по соглашению');else info('Ничья отклонена');
 }
 function immediateFx(m,cap,mover,sac){
   const o=S.turn,ks=kSq(S.b,o),inCheck=attacked(S.b,ks,mover),[x,y]=center(m.to);
